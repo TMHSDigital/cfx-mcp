@@ -31,12 +31,19 @@ Sources: GTA V natives and CFX natives from `runtime.fivem.net/doc` (`natives.js
 Inspect a live FiveM server's public HTTP endpoints. Fetches `/info.json`, `/dynamic.json` and `/players.json` from the server and returns the name, description, map, game type, player count and max players, resources, and the first 100 players (id, name, ping only). Times out after 5 seconds per endpoint.
 
 **Args**
-- `host` (string, required) - server IP or hostname (`127.0.0.1`, `play.example.com`). No URL scheme or port here.
+Give either `host` (with an optional `port`) or `joinCode`:
+
+- `host` (string) - server IP or hostname (`127.0.0.1`, `play.example.com`). No URL scheme or port here.
 - `port` (number, optional, default `30120`) - server port.
+- `joinCode` (string) - a cfx.re join code or link (`abc123`, `https://cfx.re/join/abc123`). Looks the server up on the public Cfx.re server list, which works even when the server hides its address. Connect endpoints are not returned.
 
 **Example**
 ```json
 { "host": "play.example.com", "port": 30120 }
+```
+
+```json
+{ "joinCode": "https://cfx.re/join/abc123" }
 ```
 
 ---

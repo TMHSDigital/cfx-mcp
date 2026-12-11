@@ -11,14 +11,39 @@ const FETCH_TIMEOUT_MS = 5_000;
 // /players.json on a full 2048-slot server is well under 1 MB.
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
+// Public Cfx.re server list (the API behind servers.fivem.net).
+export const SERVER_LIST_URL = "https://frontend.cfx-services.net/api/servers/single/";
+const SERVER_LIST_TIMEOUT_MS = 10_000;
+// Includes the full player list; a 2048-player server is a few hundred KB.
+const SERVER_LIST_MAX_BYTES = 10 * 1024 * 1024;
+
 const inputSchema = {
   host: z
     .string()
     .min(1)
+    .optional()
     .describe(
-      "Server IP address or hostname (e.g. 127.0.0.1 or play.example.com). Do not include a port or URL scheme here.",
+      "Server IP address or hostname (e.g. 127.0.0.1 or play.example.com). Do not include a port or URL scheme here. Give either host or joinCode.",
     ),
-  port: z.number().int().min(1).max(65535).default(30120),
+  port: z
+    .number()
+    .int()
+    .min(1)
+    .max(65535)
+    .default(30120)
+    .describe("Server port, used with host. Default 30120."),
+  joinCode: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "cfx.re join code or link for a server on the public server list (e.g. abc123 or https://cfx.re/join/abc123). Give either host or joinCode.",
+    ),
+};
+
+type ToolResult = {
+  content: Array<{ type: "text"; text: string }>;
+  isError?: true;
 };
 
 // The timeout covers the whole request, body included.
@@ -31,14 +56,23 @@ function fetchEndpoint(url: string) {
 
 export async function queryServerHandler({
   host,
-  port,
+  port = 30120,
+  joinCode,
 }: {
-  host: string;
-  port: number;
-}): Promise<{
-  content: Array<{ type: "text"; text: string }>;
-  isError?: true;
-}> {
+  host?: string;
+  port?: number;
+  joinCode?: string;
+}): Promise<ToolResult> {
+  if ((host === undefined) === (joinCode === undefined)) {
+    return errorResponse(
+      new Error("Give either host (with an optional port) or joinCode, not both."),
+    );
+  }
+  if (joinCode !== undefined) return queryByJoinCode(joinCode);
+  return queryByHost(host as string, port);
+}
+
+async function queryByHost(host: string, port: number): Promise<ToolResult> {
   if (!isValidHost(host)) {
     return errorResponse(
       new Error(
@@ -83,7 +117,6 @@ export async function queryServerHandler({
   if (playersSettled.status === "fulfilled" && playersSettled.value.ok) {
     players = parseJson(playersSettled.value) as unknown[];
   }
-  if (!Array.isArray(players)) players = [];
 
   // /dynamic.json carries hostname, map, game type and client counts.
   // Best effort: older or locked-down servers may not serve it.
@@ -93,37 +126,97 @@ export async function queryServerHandler({
     if (isRecord(parsed)) dynamic = parsed;
   }
 
+  return textResult(summarizeServer(info, dynamic, players));
+}
+
+// Accepts "abc123", "cfx.re/join/abc123" or "https://cfx.re/join/abc123".
+export function parseJoinCode(input: string): string | null {
+  const match = /^(?:(?:https?:\/\/)?cfx\.re\/join\/)?([a-z0-9]{6})\/?$/i.exec(
+    input.trim(),
+  );
+  return match ? match[1].toLowerCase() : null;
+}
+
+async function queryByJoinCode(input: string): Promise<ToolResult> {
+  const code = parseJoinCode(input);
+  if (code === null) {
+    return errorResponse(
+      new Error(
+        `Invalid join code "${input}". Use the 6-character code or a cfx.re/join/<code> link.`,
+      ),
+    );
+  }
+
+  const res = await fetchLimited(`${SERVER_LIST_URL}${code}`, {
+    timeoutMs: SERVER_LIST_TIMEOUT_MS,
+    maxBytes: SERVER_LIST_MAX_BYTES,
+    headers: { Accept: "application/json" },
+  });
+  if (res.status === 404) {
+    return errorResponse(
+      new Error(
+        `No server on the Cfx.re server list has join code "${code}". It may be offline or delisted.`,
+      ),
+    );
+  }
+  if (!res.ok) {
+    return errorResponse(
+      new Error(`Cfx.re server list returned HTTP ${res.status} for join code "${code}".`),
+    );
+  }
+
+  const body = parseJson(res);
+  const data = isRecord(body) && isRecord(body.Data) ? body.Data : null;
+  if (data === null) {
+    return errorResponse(
+      new Error(`Cfx.re server list returned no data for join code "${code}".`),
+    );
+  }
+
+  // The list entry combines what /info.json and /dynamic.json serve. Its
+  // connect endpoints are left out: many servers hide their address.
+  const info = { server: data.server, resources: data.resources, vars: data.vars };
+  const dynamic = {
+    hostname: data.hostname,
+    mapname: data.mapname,
+    gametype: data.gametype,
+    clients: data.clients,
+    sv_maxclients: data.sv_maxclients ?? data.svMaxclients,
+  };
+
+  return textResult({
+    join_code: code,
+    ...summarizeServer(info, dynamic, data.players),
+    last_seen: data.lastSeen,
+  });
+}
+
+function summarizeServer(
+  info: Record<string, unknown>,
+  dynamic: Record<string, unknown>,
+  playersInput: unknown,
+): Record<string, unknown> {
+  const players = Array.isArray(playersInput) ? playersInput : [];
   const vars = isRecord(info.vars) ? info.vars : {};
-  const name = stripColorCodes(vars.sv_projectName ?? dynamic.hostname);
-  const description = stripColorCodes(vars.sv_projectDesc);
-  const maxPlayers = toNumber(dynamic.sv_maxclients ?? vars.sv_maxClients);
-  const playerCount = toNumber(dynamic.clients) ?? players.length;
 
   return {
-    content: [
-      {
-        type: "text",
-        text: JSON.stringify(
-          {
-            name,
-            hostname: stripColorCodes(dynamic.hostname),
-            description,
-            mapname: dynamic.mapname,
-            gametype: dynamic.gametype,
-            server_version: info.server,
-            player_count: playerCount,
-            max_players: maxPlayers,
-            players: players.slice(0, MAX_PLAYERS_LISTED).map(summarizePlayer),
-            players_truncated: players.length > MAX_PLAYERS_LISTED,
-            resources: info.resources,
-            vars,
-          },
-          null,
-          2,
-        ),
-      },
-    ],
+    name: stripColorCodes(vars.sv_projectName ?? dynamic.hostname),
+    hostname: stripColorCodes(dynamic.hostname),
+    description: stripColorCodes(vars.sv_projectDesc),
+    mapname: dynamic.mapname,
+    gametype: dynamic.gametype,
+    server_version: info.server,
+    player_count: toNumber(dynamic.clients) ?? players.length,
+    max_players: toNumber(dynamic.sv_maxclients ?? vars.sv_maxClients),
+    players: players.slice(0, MAX_PLAYERS_LISTED).map(summarizePlayer),
+    players_truncated: players.length > MAX_PLAYERS_LISTED,
+    resources: info.resources,
+    vars,
   };
+}
+
+function textResult(value: unknown): ToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
 const MAX_PLAYERS_LISTED = 100;
@@ -142,7 +235,7 @@ function toNumber(value: unknown): number | undefined {
   return typeof n === "number" && Number.isFinite(n) ? n : undefined;
 }
 
-// Keep only what describes the player in game. /players.json also carries
+// Keep only what describes the player in game. Player lists also carry
 // account identifiers and network endpoints, which agents do not need.
 function summarizePlayer(player: unknown): { id?: unknown; name?: unknown; ping?: unknown } {
   if (!isRecord(player)) return {};
@@ -152,7 +245,7 @@ function summarizePlayer(player: unknown): { id?: unknown; name?: unknown; ping?
 export function register(server: McpServer): void {
   server.tool(
     "cfx_queryServer",
-    "Inspect a live FiveM server's public endpoints. Returns server name, description, map, game type, player count and max players, a player list (id, name, ping; first 100), resources, and build info from the server's public /info.json, /dynamic.json and /players.json. No API key required. Times out after 5 seconds per endpoint.",
+    "Inspect a live FiveM server by host and port (its public /info.json, /dynamic.json and /players.json) or by cfx.re join code (via the public Cfx.re server list). Returns server name, description, map, game type, player count and max players, a player list (id, name, ping; first 100), resources, and build info. No API key required. Times out after 5 seconds per endpoint (10 seconds for the server list).",
     inputSchema,
     async (args) => {
       try {

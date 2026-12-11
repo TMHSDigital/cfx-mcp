@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- `cfx_queryServer` accepts a cfx.re join code or link (`joinCode`) as an alternative to `host`/`port`, resolved through the public Cfx.re server list; connect endpoints are not returned (#26)
 - `cfx_getNative` partial matches return a compact list (name, hash, namespace, apiset, one-line signature) with `total_matches`, instead of up to 20 full entries; exact matches still return full details (#25)
 - `cfx_getNative` matches names as written in Lua/JS/C# (`GetEntityCoords`) and in any case or underscore form, finds natives by Jenkins hash (`jhash`), and returns every exact match when a name exists as both a client and a server-side native (#24)
 
