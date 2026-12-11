@@ -202,7 +202,13 @@ export function isValidHost(host: string): boolean {
   const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/;
   const HOSTNAME = /^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$/;
   const IPV6 = /^\[([0-9a-fA-F:]+)\]$/;
-  return IPV4.test(host) || HOSTNAME.test(host) || IPV6.test(host);
+  if (IPV4.test(host) || IPV6.test(host)) return true;
+  // DNS limits: 253 characters in total, 63 per label.
+  return (
+    host.length <= 253 &&
+    HOSTNAME.test(host) &&
+    host.split(".").every((label) => label.length <= 63)
+  );
 }
 
 export function errorResponse(error: unknown): {
