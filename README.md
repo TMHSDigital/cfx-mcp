@@ -105,6 +105,19 @@ From source (use the absolute path to your clone):
 }
 ```
 
+## Data and network access
+
+All tools are read-only. Each request goes from your machine to the host below, which sees your IP address and the `cfx-mcp/<version>` User-Agent. Results go to your MCP client, and so to the model provider it uses.
+
+| Tool | Contacts | Returns |
+|---|---|---|
+| `cfx_getNative` | `runtime.fivem.net` (GTA V and CFX natives), `raw.githubusercontent.com` (RDR3 natives, `game: "rdr3"` only) | Native documentation |
+| `cfx_queryServer` with `host` | The server you name: `/info.json`, `/dynamic.json`, `/players.json` | Server details, and **in-game names, ids and pings of up to 100 connected players** |
+| `cfx_queryServer` with `joinCode` | `frontend.cfx-services.net` (Cfx.re server list) | The same, from the public list |
+| `cfx_searchReleases` | `forum.cfx.re` | Release topic titles, links, dates, and forum usernames of their authors |
+
+Player account identifiers (license, Steam, Discord, ...) and network endpoints are never returned, and nor are a server's connect addresses from the server list. Nothing is stored on disk, and the server sends no telemetry.
+
 ## Behind a proxy
 
 Node's built-in `fetch` ignores `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` unless proxy support is switched on with `NODE_USE_ENV_PROXY=1` (Node 24, and Node 22.21 or later). Without it, every tool fails with `fetch failed` on networks that only allow traffic through a proxy. Set both in the MCP client config:
