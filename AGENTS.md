@@ -8,7 +8,8 @@ This file tells AI coding agents how the CFX MCP repo works and how to contribut
 
 CFX MCP is a stdio MCP server written in TypeScript (ESM, Node.js 22+). It gives agents read-only tools for FiveM/RedM development.
 
-- **`src/index.ts`**: creates the `McpServer`, registers the tools, connects the stdio transport
+- **`src/server.ts`**: `createServer()` builds the `McpServer` and registers the tools
+- **`src/index.ts`**: the executable entry; connects `createServer()` to the stdio transport
 - **`src/tools/<tool>.ts`**: one file per tool. Each exports a `<tool>Handler` (plain async function, easy to test) and a `register(server)` function
 - **`src/utils/cfx-api.ts`**: shared helpers: `fetchLimited` (deadline plus size cap for every outbound request), the native database loader and cache, `lookupNative`, `isValidHost`, `errorResponse`
 - **`src/**/__tests__/`**: Vitest tests (excluded from the build)
@@ -30,8 +31,8 @@ Run a single test file with `npx vitest run src/tools/__tests__/input-validation
 
 ## Adding a tool
 
-1. Add `src/tools/<name>.ts` with a Zod `inputSchema`, an exported handler, and `register(server)`. Name the tool `cfx_<camelCase>`.
-2. Register it in `src/index.ts`.
+1. Add `src/tools/<name>.ts` with a Zod `inputSchema` (describe every property), a handler wrapped in `toolHandler`, and `register(server)` using `server.registerTool` with a `title` and `annotations` (`readOnlyHint`, `openWorldHint`, `idempotentHint` as appropriate). Name the tool `cfx_<camelCase>`.
+2. Register it in `src/server.ts`.
 3. Make outbound requests with `fetchLimited` (never bare `fetch`) and return errors with `errorResponse`.
 4. Add tests in `src/tools/__tests__/`. Build fixtures from real responses of the service you call; do not invent response shapes.
 5. Document it in `README.md`, `mcp-tools.json`, `docs/index.html`, and `CHANGELOG.md` (under `[Unreleased]`).
