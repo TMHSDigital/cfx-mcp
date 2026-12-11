@@ -3,6 +3,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { isValidHost, errorResponse } from "../utils/cfx-api.js";
 
 const FETCH_TIMEOUT_MS = 5_000;
+const DEFAULT_PORT = 30120;
+const JOIN_CODE_PATTERN = /^(?:(?:https:\/\/)?cfx\.re\/join\/)?([A-Za-z0-9]{6})$/;
+const JOIN_CODE_LOOKUP_URL = "https://servers-frontend.fivem.net/api/servers/single";
 
 const inputSchema = {
   host: z
@@ -10,8 +13,13 @@ const inputSchema = {
     .min(1)
     .describe(
       "Server IP address or hostname (e.g. 127.0.0.1 or play.example.com). Do not include a port or URL scheme here.",
-    ),
-  port: z.number().int().min(1).max(65535).default(30120),
+    )
+    .optional(),
+  port: z.number().int().min(1).max(65535).default(DEFAULT_PORT).describe("Server port for a direct host query."),
+  joinCode: z
+    .string()
+    .describe("Six-character FiveM join code or cfx.re/join/<code> URL. Supply either host or joinCode.")
+    .optional(),
 };
 
 async function fetchWithTimeout(
@@ -30,17 +38,74 @@ async function fetchWithTimeout(
   }
 }
 
+async function resolveJoinCode(code: string): Promise<{ host: string; port: number }> {
+  const response = await fetchWithTimeout(`${JOIN_CODE_LOOKUP_URL}/${code}`);
+  const body = response.status === 404 ? "" : await response.text().catch((error: unknown) => {
+    if (response.ok) throw error;
+    return "";
+  });
+
+  if (response.status === 404 || body.trim() === "not found") {
+    throw new Error(`Unknown join code "${code}".`);
+  }
+  if (!response.ok) {
+    throw new Error(`Cfx.re returned HTTP ${response.status} while resolving join code "${code}".`);
+  }
+
+  let endpoints: unknown;
+  try {
+    const lookup = JSON.parse(body) as { Data?: { connectEndPoints?: unknown } } | null;
+    endpoints = lookup?.Data?.connectEndPoints;
+  } catch {
+    throw new Error(`Cfx.re returned invalid JSON for join code "${code}".`);
+  }
+
+  const endpoint: unknown = Array.isArray(endpoints) ? endpoints[0] : undefined;
+  const address = typeof endpoint === "string" ? /^(.+):(\d+)$/.exec(endpoint) : null;
+  if (address) {
+    const [, host, portText] = address;
+    const port = Number(portText);
+    if (isValidHost(host) && port >= 1 && port <= 65535) {
+      return { host, port };
+    }
+  }
+  throw new Error(`No usable connectEndPoints entry for join code "${code}". Expected a host and port.`);
+}
+
 export async function queryServerHandler({
   host,
-  port,
+  port = DEFAULT_PORT,
+  joinCode,
 }: {
-  host: string;
-  port: number;
+  host?: string;
+  port?: number;
+  joinCode?: string;
 }): Promise<{
   content: Array<{ type: "text"; text: string }>;
   isError?: true;
 }> {
-  if (!isValidHost(host)) {
+  if (host !== undefined && joinCode !== undefined) {
+    return errorResponse(new Error("Supply either host or joinCode. Both were provided."));
+  }
+
+  if (host === undefined) {
+    if (joinCode === undefined) {
+      return errorResponse(new Error("Supply either host or joinCode. One is required."));
+    }
+
+    const match = JOIN_CODE_PATTERN.exec(joinCode);
+    if (!match) {
+      return errorResponse(
+        new Error("Invalid join code. Supply a six-character alphanumeric code or a cfx.re/join/<code> URL."),
+      );
+    }
+
+    try {
+      ({ host, port } = await resolveJoinCode(match[1].toLowerCase()));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  } else if (!isValidHost(host)) {
     return errorResponse(
       new Error(
         `Invalid host "${host}". Supply a plain IP or hostname without a URL scheme or path.`,
@@ -106,7 +171,7 @@ export async function queryServerHandler({
 export function register(server: McpServer): void {
   server.tool(
     "cfx_queryServer",
-    "Inspect a live FiveM server's public endpoints. Returns server name, description, player list, resources, and build info from the server's public /info.json and /players.json. No API key required. Times out after 5 seconds per endpoint.",
+    "Inspect a live FiveM server by host or Cfx.re join code. Supply exactly one of host or joinCode. Returns server name, description, player list, resources, and build info from the server's public /info.json and /players.json. No API key required. Times out after 5 seconds per request.",
     inputSchema,
     async (args) => {
       try {
