@@ -262,7 +262,7 @@ export function nativeSignature(entry: NativeEntry): string {
 // Only allow plain IP or hostname - no URL schemes, paths, or ports in the host field.
 export function isValidHost(host: string): boolean {
   const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/;
-  const HOSTNAME = /^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$/;
+  const HOSTNAME = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
   const IPV6 = /^\[([0-9a-fA-F:]+)\]$/;
   if (IPV4.test(host) || IPV6.test(host)) return true;
   // DNS limits: 253 characters in total, 63 per label.

@@ -30,6 +30,7 @@ Requires Node.js 22 or later.
 
 ```bash
 npm ci
+npm run lint
 npm run build
 npm test
 ```
@@ -45,7 +46,7 @@ See [AGENTS.md](AGENTS.md) for the layout, workflows, and release steps.
 
 ## Pull Request Process
 
-1. Ensure CI passes (`ci.yml` builds and tests on Node 22 and 24; `validate.yml` checks required files)
+1. Ensure CI passes (`ci.yml` lints, builds, type-checks, and tests on Node 22 and 24; `validate.yml` checks required files)
 2. Update `CHANGELOG.md` if the change is user-facing
 3. Use a descriptive PR title following conventional commit format
 
