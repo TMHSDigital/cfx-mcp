@@ -4,6 +4,12 @@ All notable changes to CFX MCP will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- `cfx_queryServer` now reads name, description, map, game type and max players from where FXServer actually serves them (`/dynamic.json` and `info.json` `vars`); before, these were always missing. The player list is trimmed to id, name and ping and capped at 100 (#16)
+
 ## [0.1.0] - 2026-05-24
 
 ### Added
