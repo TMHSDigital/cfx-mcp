@@ -5,6 +5,8 @@ import {
   searchNatives,
   nativeSignature,
   errorResponse,
+  textResult,
+  toolHandler,
   GAMES,
   type Game,
 } from "../utils/cfx-api.js";
@@ -25,17 +27,8 @@ const inputSchema = {
     ),
 };
 
-export async function getNativeHandler({
-  query,
-  game = "gta5",
-}: {
-  query: string;
-  game?: Game;
-}): Promise<{
-  content: Array<{ type: "text"; text: string }>;
-  isError?: true;
-}> {
-  try {
+export const getNativeHandler = toolHandler(
+  async ({ query, game = "gta5" }: { query: string; game?: Game }) => {
     const db = await fetchNativesDb(game);
     const search = searchNatives(db, query);
 
@@ -66,25 +59,15 @@ export async function getNativeHandler({
             hint: "Look up an exact name or hash to get parameters, description and examples.",
           };
 
-    return {
-      content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-    };
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
+    return textResult(result);
+  },
+);
 
 export function register(server: McpServer): void {
   server.tool(
     "cfx_getNative",
     "Look up a FiveM (GTA V) or RedM (RDR3) native function by exact name, partial name, or hex hash; set game to rdr3 for RedM. CitizenFX natives (events, server-side, player identifiers) are always included. Returns parameters, return type, description, and examples. The native databases are cached in memory for an hour. No API key required.",
     inputSchema,
-    async (args) => {
-      try {
-        return await getNativeHandler(args);
-      } catch (error) {
-        return errorResponse(error);
-      }
-    },
+    getNativeHandler,
   );
 }

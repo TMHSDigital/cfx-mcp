@@ -1,6 +1,13 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse, fetchLimited, parseJson } from "../utils/cfx-api.js";
+import {
+  errorResponse,
+  fetchLimited,
+  parseJson,
+  textResult,
+  toolHandler,
+  type ToolResult,
+} from "../utils/cfx-api.js";
 
 const DISCOURSE_SEARCH = "https://forum.cfx.re/search.json";
 const SEARCH_TIMEOUT_MS = 10_000;
@@ -35,16 +42,13 @@ const inputSchema = {
   limit: z.number().int().min(1).max(20).default(10),
 };
 
-export async function searchReleasesHandler({
+async function searchReleases({
   query,
   limit,
 }: {
   query: string;
   limit: number;
-}): Promise<{
-  content: Array<{ type: "text"; text: string }>;
-  isError?: true;
-}> {
+}): Promise<ToolResult> {
   const params = new URLSearchParams({
     q: `${query} category:releases`,
   });
@@ -93,22 +97,16 @@ export async function searchReleasesHandler({
     };
   }
 
-  return {
-    content: [{ type: "text", text: JSON.stringify(topics, null, 2) }],
-  };
+  return textResult(topics);
 }
+
+export const searchReleasesHandler = toolHandler(searchReleases);
 
 export function register(server: McpServer): void {
   server.tool(
     "cfx_searchReleases",
     "Search the cfx.re community releases forum via the Discourse search API. Returns matching topic titles, authors, dates, reply counts, and links. No API key required.",
     inputSchema,
-    async (args) => {
-      try {
-        return await searchReleasesHandler(args);
-      } catch (error) {
-        return errorResponse(error);
-      }
-    },
+    searchReleasesHandler,
   );
 }

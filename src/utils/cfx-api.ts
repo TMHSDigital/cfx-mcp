@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { USER_AGENT } from "../version.js";
 
 // Native databases. The game files hold only the game's own natives; the
 // CitizenFX natives (events, server-side, player identifiers, ...) are a
@@ -58,7 +58,7 @@ export async function fetchLimited(
   try {
     const res = await fetch(url, {
       signal,
-      headers: { "User-Agent": "cfx-mcp/0.1.0", ...headers },
+      headers: { "User-Agent": USER_AGENT, ...headers },
     });
     const tooLarge = () =>
       new Error(`Response from ${url} is larger than ${maxBytes} bytes.`);
@@ -105,28 +105,27 @@ export function parseJson(body: FetchedBody): unknown {
   return JSON.parse(new TextDecoder().decode(body.bytes));
 }
 
-export const NativeParamSchema = z.object({
-  name: z.string(),
-  type: z.string(),
-  description: z.string().optional(),
-});
+// Fields used from the native databases. The FiveM files (natives.json,
+// natives_cfx.json) use `results` for the return type; the RDR3 file uses
+// `return_type` and `comment`. Other fields pass through untouched.
+export interface NativeParam {
+  name: string;
+  type: string;
+  description?: string;
+}
 
-export const NativeEntrySchema = z.object({
-  name: z.string().optional(),
-  ns: z.string().optional(),
-  apiset: z.string().optional(),
-  hash: z.string().optional(),
-  jhash: z.string().optional(),
-  params: z.array(NativeParamSchema).optional(),
-  return_type: z.string().optional(),
-  description: z.string().optional(),
-  results: z.string().optional(),
-  examples: z
-    .array(z.object({ lang: z.string(), code: z.string() }))
-    .optional(),
-});
-
-export type NativeEntry = z.infer<typeof NativeEntrySchema>;
+export interface NativeEntry {
+  name?: string;
+  ns?: string;
+  apiset?: string;
+  hash?: string;
+  jhash?: string;
+  params?: NativeParam[];
+  return_type?: string;
+  results?: string;
+  description?: string;
+  examples?: Array<{ lang: string; code: string }>;
+}
 export type NativesDb = Record<string, Record<string, NativeEntry>>;
 
 const NATIVES_TIMEOUT_MS = 30_000;
@@ -273,11 +272,33 @@ export function isValidHost(host: string): boolean {
   );
 }
 
-export function errorResponse(error: unknown): {
+// A type alias (not an interface) so it satisfies the SDK's index-signature
+// result type.
+export type ToolResult = {
   content: Array<{ type: "text"; text: string }>;
-  isError: true;
-} {
+  isError?: true;
+};
+
+export function textResult(value: unknown): ToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
+}
+
+export function errorResponse(error: unknown): ToolResult & { isError: true } {
   const message =
     error instanceof Error ? error.message : "An unknown error occurred.";
   return { content: [{ type: "text", text: message }], isError: true };
+}
+
+// The one error boundary for tool handlers: anything thrown becomes an
+// error result, whether the handler is called by the MCP server or directly.
+export function toolHandler<A>(
+  handler: (args: A) => Promise<ToolResult>,
+): (args: A) => Promise<ToolResult> {
+  return async (args) => {
+    try {
+      return await handler(args);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  };
 }
