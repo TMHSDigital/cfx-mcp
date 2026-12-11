@@ -4,3 +4,15 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # @types/node tracks the lowest supported Node major (engines.node).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # Keep routine bumps to one PR; majors still get their own.
+      minor-and-patch:
+        update-types: ["minor", "patch"]

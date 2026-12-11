@@ -2,11 +2,15 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in CFX MCP, please report it responsibly.
+If you discover a security vulnerability in CFX MCP, please report it privately.
 
 **Do not** open a public issue for security vulnerabilities.
 
-Instead, email contact@users.noreply.github.com with:
+Report it through GitHub's private vulnerability reporting:
+[open a draft security advisory](https://github.com/TMHSDigital/cfx-mcp/security/advisories/new)
+(Security tab > "Report a vulnerability"). Only the maintainers can see it.
+
+Please include:
 
 1. Description of the vulnerability
 2. Steps to reproduce
@@ -16,4 +20,9 @@ We will acknowledge receipt within 48 hours and provide a timeline for resolutio
 
 ## Supported Versions
 
-Only the latest release is supported with security updates.
+| Version | Supported |
+|---|---|
+| 0.1.x (latest) | Yes |
+| older | No |
+
+Only the latest release receives security updates.

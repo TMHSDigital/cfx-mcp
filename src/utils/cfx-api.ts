@@ -1,6 +1,19 @@
-import { z } from "zod";
+import { USER_AGENT } from "../version.js";
 
-const NATIVES_URL = "https://runtime.fivem.net/doc/natives.json";
+// Native databases. The game files hold only the game's own natives; the
+// CitizenFX natives (events, server-side, player identifiers, ...) are a
+// separate file and apply to both games.
+export const NATIVE_SOURCES = {
+  gta5: "https://runtime.fivem.net/doc/natives.json",
+  // Community-maintained RDR3 native database (alloc8or), also used by
+  // rdr3natives.com. runtime.fivem.net does not publish an RDR3 JSON.
+  rdr3: "https://raw.githubusercontent.com/alloc8or/rdr3-nativedb-data/master/natives.json",
+  cfx: "https://runtime.fivem.net/doc/natives_cfx.json",
+} as const;
+
+export type Game = "gta5" | "rdr3";
+export const GAMES = ["gta5", "rdr3"] as const;
+
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
 interface CacheEntry<T> {
@@ -24,97 +37,336 @@ export function clearCache(): void {
   cache.clear();
 }
 
-export const NativeParamSchema = z.object({
-  name: z.string(),
-  type: z.string(),
-  description: z.string().optional(),
-});
+export interface FetchedBody {
+  ok: boolean;
+  status: number;
+  bytes: Uint8Array;
+}
 
-export const NativeEntrySchema = z.object({
-  name: z.string().optional(),
-  apiset: z.string().optional(),
-  hash: z.string().optional(),
-  jhash: z.string().optional(),
-  params: z.array(NativeParamSchema).optional(),
-  return_type: z.string().optional(),
-  description: z.string().optional(),
-  results: z.string().optional(),
-  examples: z
-    .array(z.object({ lang: z.string(), code: z.string() }))
-    .optional(),
-});
+// Fetch a URL and read its whole body under one deadline and a size cap.
+// A plain fetch() timeout only covers the response headers; a server that
+// sends headers and then stalls the body would hang the tool call.
+export async function fetchLimited(
+  url: string,
+  {
+    timeoutMs,
+    maxBytes,
+    headers = {},
+  }: { timeoutMs: number; maxBytes: number; headers?: Record<string, string> },
+): Promise<FetchedBody> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal,
+      headers: { "User-Agent": USER_AGENT, ...headers },
+    });
+    const tooLarge = () =>
+      new Error(`Response from ${url} is larger than ${maxBytes} bytes.`);
 
-export type NativeEntry = z.infer<typeof NativeEntrySchema>;
+    const declared = Number(res.headers.get("content-length"));
+    if (declared > maxBytes) {
+      await res.body?.cancel();
+      throw tooLarge();
+    }
+
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (res.body) {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw tooLarge();
+        }
+        chunks.push(value);
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { ok: res.ok, status: res.status, bytes };
+  } catch (error) {
+    if (signal.aborted) {
+      throw new Error(
+        `Request to ${url} timed out after ${timeoutMs / 1000} seconds.`,
+      );
+    }
+    throw error;
+  }
+}
+
+export function parseJson(body: FetchedBody): unknown {
+  return JSON.parse(new TextDecoder().decode(body.bytes));
+}
+
+// Fields used from the native databases. The FiveM files (natives.json,
+// natives_cfx.json) use `results` for the return type; the RDR3 file uses
+// `return_type` and `comment`. Other fields pass through untouched.
+export interface NativeParam {
+  name: string;
+  type: string;
+  description?: string;
+}
+
+export interface NativeEntry {
+  name?: string;
+  ns?: string;
+  apiset?: string;
+  hash?: string;
+  jhash?: string;
+  params?: NativeParam[];
+  return_type?: string;
+  results?: string;
+  description?: string;
+  examples?: Array<{ lang: string; code: string }>;
+}
 export type NativesDb = Record<string, Record<string, NativeEntry>>;
 
-export async function fetchNativesDb(): Promise<NativesDb> {
-  const hit = getCached<NativesDb>("natives");
-  if (hit !== undefined) return hit;
+const NATIVES_TIMEOUT_MS = 30_000;
+const NATIVES_MAX_BYTES = 20 * 1024 * 1024; // the files are about 0.5-3 MB
 
-  const res = await fetch(NATIVES_URL, {
-    headers: { "User-Agent": "cfx-mcp/0.1.0" },
+async function fetchNativesFile(url: string): Promise<NativesDb> {
+  const res = await fetchLimited(url, {
+    timeoutMs: NATIVES_TIMEOUT_MS,
+    maxBytes: NATIVES_MAX_BYTES,
   });
   if (!res.ok) {
     throw new Error(
-      `Failed to fetch native database: HTTP ${res.status} from ${NATIVES_URL}`,
+      `Failed to fetch native database: HTTP ${res.status} from ${url}`,
     );
   }
-  const data = (await res.json()) as NativesDb;
-  setCached("natives", data);
-  return data;
+  return parseJson(res) as NativesDb;
 }
 
+// Downloads in progress, so concurrent cold-cache calls share one fetch.
+const inFlight = new Map<string, Promise<NativesDb>>();
+
+// After a failed refresh, keep serving the previous copy for this long
+// before trying the download again.
+const STALE_RETRY_MS = 5 * 60 * 1000;
+
+// Game natives plus the CFX natives, keyed by namespace. Cached per game.
+// When a refresh fails but an earlier copy exists, that copy is returned:
+// native data changes rarely, so an old copy beats an error.
+export async function fetchNativesDb(game: Game = "gta5"): Promise<NativesDb> {
+  const key = `natives:${game}`;
+  const hit = getCached<NativesDb>(key);
+  if (hit !== undefined) return hit;
+
+  // Concurrent callers share one download.
+  const load = inFlight.get(key) ?? loadNativesDb(game, key);
+  const stale = cache.get(key)?.data as NativesDb | undefined;
+  if (stale === undefined) return load;
+  try {
+    return await load;
+  } catch {
+    cache.set(key, { data: stale, expiresAt: Date.now() + STALE_RETRY_MS });
+    return stale;
+  }
+}
+
+function loadNativesDb(game: Game, key: string): Promise<NativesDb> {
+  const load = (async () => {
+    const [gameDb, cfxDb] = await Promise.all([
+      fetchNativesFile(NATIVE_SOURCES[game]),
+      fetchNativesFile(NATIVE_SOURCES.cfx),
+    ]);
+    const data: NativesDb = { ...gameDb, ...cfxDb };
+    setCached(key, data);
+    return data;
+  })();
+  inFlight.set(key, load);
+  // Drop it once settled: on success it is cached, on failure the next call
+  // retries.
+  load.then(
+    () => inFlight.delete(key),
+    () => inFlight.delete(key),
+  );
+  return load;
+}
+
+// Native names are UPPER_SNAKE_CASE in the databases, but Lua, JS and C#
+// call them in PascalCase (GetEntityCoords). Compare names with case and
+// underscores removed so every form matches.
+function normalizeName(name: string): string {
+  return name.toUpperCase().replace(/_/g, "");
+}
+
+export interface NativeSearch {
+  match: "exact" | "partial" | "none";
+  results: NativeEntry[];
+  // For partial matches: how many natives matched before the limit.
+  total: number;
+}
+
+// Every entry carries its hash and namespace.
+export function searchNatives(
+  db: NativesDb,
+  query: string,
+  limit = 20,
+): NativeSearch {
+  const q = query.trim();
+  const entries = Object.entries(db).flatMap(([ns, natives]) =>
+    Object.entries(natives).map(
+      ([hash, entry]) => ({ ...entry, hash, ns: (entry as { ns?: string }).ns ?? ns }) as NativeEntry,
+    ),
+  );
+  const exact = (results: NativeEntry[]): NativeSearch => ({
+    match: "exact",
+    results,
+    total: results.length,
+  });
+  const none: NativeSearch = { match: "none", results: [], total: 0 };
+
+  if (/^0x[0-9A-Fa-f]{8,16}$/.test(q)) {
+    const upper = ("0x" + q.slice(2).toUpperCase()) as string;
+    const byHash = entries.filter((e) => e.hash === upper);
+    if (byHash.length > 0) return exact(byHash.slice(0, 1));
+    // Fall back to the Jenkins (joaat) hash some tools and older docs use.
+    const byJhash = entries.filter((e) => e.jhash?.toUpperCase() === upper.toUpperCase());
+    return byJhash.length > 0 ? exact(byJhash.slice(0, 1)) : none;
+  }
+
+  const qUpper = q.toUpperCase();
+  const qNorm = normalizeName(q);
+  if (qNorm === "") return none;
+
+  // Exact name match first: as written, then ignoring case and underscores.
+  // A name can exist more than once (e.g. GET_ENTITY_COORDS as a client
+  // game native and as a server-side CFX native); return all of them then.
+  const exactPasses: Array<(name: string) => boolean> = [
+    (name) => name.toUpperCase() === qUpper,
+    (name) => normalizeName(name) === qNorm,
+  ];
+  for (const isMatch of exactPasses) {
+    const found = entries.filter((e) => e.name !== undefined && isMatch(e.name));
+    if (found.length > 0) return exact(found);
+  }
+
+  const partial = entries.filter(
+    (e) => e.name !== undefined && normalizeName(e.name).includes(qNorm),
+  );
+  if (partial.length === 0) return none;
+  return { match: "partial", results: partial.slice(0, limit), total: partial.length };
+}
+
+// Single entry for one exact match, an array for several exact matches or
+// partial matches (up to 20), null for none.
 export function lookupNative(
   db: NativesDb,
   query: string,
 ): NativeEntry | NativeEntry[] | null {
-  const q = query.trim();
-  const isHash = /^0x[0-9A-Fa-f]{8,16}$/.test(q);
+  const { match, results } = searchNatives(db, query);
+  if (match === "none") return null;
+  if (match === "exact" && results.length === 1) return results[0];
+  return results;
+}
 
-  if (isHash) {
-    const upper = "0x" + q.slice(2).toUpperCase();
-    for (const ns of Object.values(db)) {
-      const entry = ns[upper];
-      if (entry) return { ...entry, hash: upper };
-    }
-    return null;
-  }
-
-  const qUpper = q.toUpperCase();
-
-  // Exact name match first
-  for (const ns of Object.values(db)) {
-    for (const [hash, entry] of Object.entries(ns)) {
-      if (entry.name?.toUpperCase() === qUpper) return { ...entry, hash };
-    }
-  }
-
-  // Partial name search - cap at 20 results
-  const matches: NativeEntry[] = [];
-  for (const ns of Object.values(db)) {
-    for (const [hash, entry] of Object.entries(ns)) {
-      if (entry.name?.toUpperCase().includes(qUpper)) {
-        matches.push({ ...entry, hash });
-        if (matches.length >= 20) return matches;
-      }
-    }
-  }
-  return matches.length > 0 ? matches : null;
+// One-line C-style signature, e.g. "Vector3 GET_ENTITY_COORDS(Entity entity, BOOL alive)".
+export function nativeSignature(entry: NativeEntry): string {
+  const ret = entry.results ?? entry.return_type ?? "void";
+  const params = (entry.params ?? []).map((p) => `${p.type} ${p.name}`).join(", ");
+  return `${ret} ${entry.name ?? entry.hash}(${params})`;
 }
 
 // Only allow plain IP or hostname - no URL schemes, paths, or ports in the host field.
 export function isValidHost(host: string): boolean {
   const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/;
-  const HOSTNAME = /^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$/;
+  const HOSTNAME = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
   const IPV6 = /^\[([0-9a-fA-F:]+)\]$/;
-  return IPV4.test(host) || HOSTNAME.test(host) || IPV6.test(host);
+  if (IPV4.test(host) || IPV6.test(host)) return true;
+  // DNS limits: 253 characters in total, 63 per label.
+  return (
+    host.length <= 253 &&
+    HOSTNAME.test(host) &&
+    host.split(".").every((label) => label.length <= 63)
+  );
 }
 
-export function errorResponse(error: unknown): {
+// A type alias (not an interface) so it satisfies the SDK's index-signature
+// result type.
+export type ToolResult = {
   content: Array<{ type: "text"; text: string }>;
-  isError: true;
-} {
-  const message =
+  isError?: true;
+};
+
+export function textResult(value: unknown): ToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
+}
+
+// Short explanations for the network error codes users actually hit.
+const NETWORK_ERROR_HINTS: Record<string, string> = {
+  ENOTFOUND: "hostname not found",
+  EAI_AGAIN: "DNS lookup failed temporarily",
+  ECONNREFUSED: "connection refused",
+  ECONNRESET: "connection reset",
+  ETIMEDOUT: "connection timed out",
+  UND_ERR_CONNECT_TIMEOUT: "connection timed out",
+  EHOSTUNREACH: "host unreachable",
+  ENETUNREACH: "network unreachable",
+};
+
+// Node's fetch throws "fetch failed" and keeps the real reason (DNS, refused
+// connection, TLS) in error.cause. Returns e.g. "ENOTFOUND: hostname not found".
+export function networkErrorDetail(error: unknown): string | undefined {
+  let cause: unknown = error instanceof Error ? error.cause : undefined;
+  // A failed connection to several addresses arrives as an AggregateError.
+  if (cause instanceof AggregateError && cause.errors.length > 0) cause = cause.errors[0];
+  if (!(cause instanceof Error)) return undefined;
+  const code = (cause as { code?: unknown }).code;
+  if (typeof code === "string") {
+    const hint = NETWORK_ERROR_HINTS[code];
+    return hint ? `${code}: ${hint}` : code;
+  }
+  // fetch refuses a fixed list of "unsafe" ports (e.g. 1, 22, 25, 6665-6669).
+  if (cause.message === "bad port") return "port blocked by fetch as unsafe";
+  return cause.message || undefined;
+}
+
+export function errorResponse(error: unknown): ToolResult & { isError: true } {
+  let message =
     error instanceof Error ? error.message : "An unknown error occurred.";
+  const detail = networkErrorDetail(error);
+  if (detail !== undefined && !message.includes(detail)) message += ` (${detail})`;
   return { content: [{ type: "text", text: message }], isError: true };
+}
+
+// Set CFX_MCP_DEBUG=1 to log one line per tool call to stderr (the MCP
+// client's server log). stdout carries the protocol and is never used.
+export function debugEnabled(): boolean {
+  return /^(1|true|yes|on)$/i.test(process.env.CFX_MCP_DEBUG ?? "");
+}
+
+function logToolCall(name: string, args: unknown, ms: number, result: ToolResult): void {
+  let argText = JSON.stringify(args) ?? "";
+  if (argText.length > 200) argText = `${argText.slice(0, 200)}...`;
+  const outcome = result.isError
+    ? `error: ${result.content[0]?.text ?? ""}`
+    : `ok (${result.content[0]?.text.length ?? 0} chars)`;
+  process.stderr.write(`[cfx-mcp] ${name} ${argText} ${Math.round(ms)}ms ${outcome}\n`);
+}
+
+// The one error boundary for tool handlers: anything thrown becomes an
+// error result, whether the handler is called by the MCP server or directly.
+export function toolHandler<A>(
+  handler: (args: A) => Promise<ToolResult>,
+  name = "tool",
+): (args: A) => Promise<ToolResult> {
+  return async (args) => {
+    const started = performance.now();
+    let result: ToolResult;
+    try {
+      result = await handler(args);
+    } catch (error) {
+      result = errorResponse(error);
+    }
+    if (debugEnabled()) logToolCall(name, args, performance.now() - started, result);
+    return result;
+  };
 }

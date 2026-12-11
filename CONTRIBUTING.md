@@ -15,27 +15,38 @@ Thank you for your interest in contributing.
 
 Use [Conventional Commits](https://www.conventionalcommits.org/):
 
-- `feat:` -- new feature, skill, rule, or MCP tool
+- `feat:` -- new feature or MCP tool
 - `fix:` -- bug fix
 - `docs:` -- documentation changes
 - `chore:` -- maintenance, dependency updates
 - `refactor:` -- code restructuring
 
-### Skills
+- `test:` -- tests only
+- `ci:` -- workflow changes
 
-- Create a directory under `skills/` with a descriptive kebab-case name
-- Include a `SKILL.md` with YAML frontmatter (`title`, `description`, `globs`)
-- Add the path to `.cursor-plugin/plugin.json`
+### Development
 
-### Rules
+Requires Node.js 22 or later.
 
-- Create a `.mdc` file under `rules/`
-- Include frontmatter with `description`, `globs`, and `alwaysApply`
-- Add the path to `.cursor-plugin/plugin.json`
+```bash
+npm ci
+npm run lint
+npm run build
+npm test
+```
+
+### Adding or changing a tool
+
+- One file per tool in `src/tools/`, exporting a handler and a `register(server)` function
+- Make outbound requests through `fetchLimited` in `src/utils/cfx-api.ts`
+- Add tests in `src/tools/__tests__/`, with fixtures taken from real responses
+- Update `README.md`, `mcp-tools.json`, `docs/index.html`, and `CHANGELOG.md`
+
+See [AGENTS.md](AGENTS.md) for the layout, workflows, and release steps.
 
 ## Pull Request Process
 
-1. Ensure CI passes (the `validate.yml` workflow checks structure and quality)
+1. Ensure CI passes (`ci.yml` lints, builds, type-checks, and tests on Node 22 and 24; `validate.yml` checks required files)
 2. Update `CHANGELOG.md` if the change is user-facing
 3. Use a descriptive PR title following conventional commit format
 
@@ -52,7 +63,7 @@ By submitting a contribution to this repository, you certify that you have the r
 Every commit in a pull request must carry a `Signed-off-by:` trailer matching the commit author. Sign at commit time with the `-s` flag:
 
 ```bash
-git commit -s -m "feat: add new skill"
+git commit -s -m "feat: add new tool"
 ```
 
 This appends a line like `Signed-off-by: Jane Developer <jane@example.com>` to the commit message. The GitHub DCO App enforces this on every PR.

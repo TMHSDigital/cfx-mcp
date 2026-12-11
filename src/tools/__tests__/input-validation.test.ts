@@ -1,8 +1,20 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { lookupNative, isValidHost, clearCache } from "../../utils/cfx-api.js";
+import {
+  lookupNative,
+  isValidHost,
+  clearCache,
+  NATIVE_SOURCES,
+} from "../../utils/cfx-api.js";
 import { getNativeHandler } from "../getNative.js";
 import { queryServerHandler } from "../queryServer.js";
 import { searchReleasesHandler } from "../searchReleases.js";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
 
 // Minimal mock natives DB for unit tests
 const MOCK_DB = {
@@ -103,17 +115,49 @@ describe("isValidHost", () => {
   });
 });
 
-// ---- cfx_getNative happy-path test (mocked fetch) ----
+// ---- cfx_getNative (mocked fetch, routed by URL) ----
+
+const MOCK_CFX_DB = {
+  CFX: {
+    "0xFF7F66AB": {
+      name: "GET_PLAYER_IDENTIFIER",
+      hash: "0xFF7F66AB",
+      apiset: "server",
+      params: [{ name: "playerSrc", type: "char*" }, { name: "identiferIndex", type: "int" }],
+      results: "char*",
+    },
+  },
+};
+
+const MOCK_RDR3_DB = {
+  ANIMSCENE: {
+    "0x1FCA98E33C1437B3": {
+      name: "CREATE_ANIM_SCENE",
+      params: [],
+      return_type: "AnimScene",
+    },
+  },
+};
+
+function stubNatives(overrides: Record<string, unknown> = {}) {
+  const routes: Record<string, unknown> = {
+    [NATIVE_SOURCES.gta5]: MOCK_DB,
+    [NATIVE_SOURCES.rdr3]: MOCK_RDR3_DB,
+    [NATIVE_SOURCES.cfx]: MOCK_CFX_DB,
+    ...overrides,
+  };
+  const fetchMock = vi.fn(async (url: string) => {
+    const body = routes[url];
+    if (body === undefined) return new Response("not found", { status: 404 });
+    return jsonResponse(body);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
 describe("cfx_getNative", () => {
   it("returns native data on happy path", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => MOCK_DB,
-      }),
-    );
+    stubNatives();
 
     const result = await getNativeHandler({ query: "GET_ENTITY_COORDS" });
 
@@ -121,30 +165,77 @@ describe("cfx_getNative", () => {
     expect(result.content[0].text).toContain("GET_ENTITY_COORDS");
   });
 
+  it("finds CFX natives (from natives_cfx.json) for gta5", async () => {
+    stubNatives();
+
+    const result = await getNativeHandler({ query: "GET_PLAYER_IDENTIFIER" });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toContain("0xFF7F66AB");
+  });
+
+  it("searches RDR3 natives plus CFX natives when game is rdr3", async () => {
+    const fetchMock = stubNatives();
+
+    const rdr = await getNativeHandler({ query: "CREATE_ANIM_SCENE", game: "rdr3" });
+    const cfx = await getNativeHandler({ query: "GET_PLAYER_IDENTIFIER", game: "rdr3" });
+    const gta = await getNativeHandler({ query: "GET_ENTITY_COORDS", game: "rdr3" });
+
+    expect(rdr.isError).toBeUndefined();
+    expect(rdr.content[0].text).toContain("0x1FCA98E33C1437B3");
+    expect(cfx.isError).toBeUndefined();
+    expect(gta.isError).toBe(true);
+    const urls = fetchMock.mock.calls.map((c) => c[0]);
+    expect(urls).toContain(NATIVE_SOURCES.rdr3);
+    expect(urls).not.toContain(NATIVE_SOURCES.gta5);
+  });
+
+  it("does not return RDR3 natives for gta5", async () => {
+    stubNatives();
+
+    const result = await getNativeHandler({ query: "CREATE_ANIM_SCENE" });
+
+    expect(result.isError).toBe(true);
+  });
+
+  it("caches each game's database separately", async () => {
+    const fetchMock = stubNatives();
+
+    await getNativeHandler({ query: "GET_ENTITY_COORDS" });
+    await getNativeHandler({ query: "SET_ENTITY_COORDS" });
+    expect(fetchMock).toHaveBeenCalledTimes(2); // gta5 + cfx, once
+
+    await getNativeHandler({ query: "CREATE_ANIM_SCENE", game: "rdr3" });
+    expect(fetchMock).toHaveBeenCalledTimes(4); // rdr3 + cfx
+  });
+
   it("returns error response when native is not found", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => MOCK_DB,
-      }),
-    );
+    stubNatives();
 
     const result = await getNativeHandler({ query: "TOTALLY_UNKNOWN_NATIVE" });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("No native found");
+    expect(result.content[0].text).toContain("No gta5 native found");
   });
 
   it("returns error response when fetch fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockRejectedValueOnce(new Error("Network error")),
+      vi.fn().mockRejectedValue(new Error("Network error")),
     );
 
     const result = await getNativeHandler({ query: "GET_ENTITY_COORDS" });
 
     expect(result.isError).toBe(true);
+  });
+
+  it("returns error response when a database returns non-OK HTTP", async () => {
+    stubNatives({ [NATIVE_SOURCES.cfx]: undefined });
+
+    const result = await getNativeHandler({ query: "GET_ENTITY_COORDS" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("HTTP 404");
   });
 });
 
@@ -183,32 +274,130 @@ describe("cfx_queryServer", () => {
     expect(result.content[0].text).toContain("Could not reach server");
   });
 
-  it("returns server info on happy path", async () => {
+  // Shapes match what FXServer serves (checked against live servers):
+  // /info.json has no name, map or game type; /dynamic.json does.
+  const INFO_JSON = {
+    enforceSteamAuth: false,
+    enhancedHostSupport: true,
+    icon: "iVBORw0KGgo=",
+    resources: ["spawnmanager", "mapmanager"],
+    server: "FXServer-master SERVER v1.0.0.38386 linux",
+    vars: {
+      sv_projectName: "^1Test ^7Server",
+      sv_projectDesc: "A test server",
+      sv_maxClients: "48",
+      locale: "en-US",
+      tags: "roleplay",
+    },
+    version: 1234567,
+  };
+  const DYNAMIC_JSON = {
+    clients: 2,
+    gametype: "Freeroam",
+    hostname: "^2Test Server | Discord",
+    iv: "123",
+    mapname: "Los Santos",
+    sv_maxclients: "48",
+  };
+  const PLAYERS_JSON = [
+    { endpoint: "127.0.0.1", id: 1, identifiers: ["license:abc"], name: "Player1", ping: 45 },
+    { endpoint: "127.0.0.1", id: 2, identifiers: ["license:def"], name: "Player2", ping: 60 },
+  ];
+
+  function stubServer(routes: Record<string, unknown>) {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            serverName: "Test Server",
-            gametype: "Freeroam",
-            mapname: "Los Santos",
-            server: "FXServer v1.0.0",
-            resources: ["spawnmanager"],
-          }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [{ name: "Player1", id: 1, ping: 45 }],
-        }),
+      vi.fn(async (url: string) => {
+        const path = new URL(url).pathname;
+        if (!(path in routes)) return new Response("not found", { status: 404 });
+        return jsonResponse(routes[path]);
+      }),
     );
+  }
+
+  it("returns name, map, game type and counts from real endpoint shapes", async () => {
+    stubServer({
+      "/info.json": INFO_JSON,
+      "/dynamic.json": DYNAMIC_JSON,
+      "/players.json": PLAYERS_JSON,
+    });
 
     const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
 
     expect(result.isError).toBeUndefined();
-    expect(result.content[0].text).toContain("Test Server");
-    expect(result.content[0].text).toContain("Player1");
+    const out = JSON.parse(result.content[0].text);
+    expect(out.name).toBe("Test Server");
+    expect(out.hostname).toBe("Test Server | Discord");
+    expect(out.description).toBe("A test server");
+    expect(out.mapname).toBe("Los Santos");
+    expect(out.gametype).toBe("Freeroam");
+    expect(out.player_count).toBe(2);
+    expect(out.max_players).toBe(48);
+    expect(out.server_version).toContain("FXServer");
+    expect(out.resources).toEqual(["spawnmanager", "mapmanager"]);
+  });
+
+  it("returns only id, name and ping for each player", async () => {
+    stubServer({
+      "/info.json": INFO_JSON,
+      "/dynamic.json": DYNAMIC_JSON,
+      "/players.json": PLAYERS_JSON,
+    });
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+    const out = JSON.parse(result.content[0].text);
+
+    expect(out.players).toEqual([
+      { id: 1, name: "Player1", ping: 45 },
+      { id: 2, name: "Player2", ping: 60 },
+    ]);
+    expect(result.content[0].text).not.toContain("license:");
+    expect(out.players_truncated).toBe(false);
+  });
+
+  it("caps the player list at 100 and reports truncation", async () => {
+    const many = Array.from({ length: 150 }, (_, i) => ({ id: i, name: `P${i}`, ping: 1 }));
+    stubServer({
+      "/info.json": INFO_JSON,
+      "/dynamic.json": { ...DYNAMIC_JSON, clients: 150 },
+      "/players.json": many,
+    });
+
+    const out = JSON.parse(
+      (await queryServerHandler({ host: "127.0.0.1", port: 30120 })).content[0].text,
+    );
+
+    expect(out.players).toHaveLength(100);
+    expect(out.players_truncated).toBe(true);
+    expect(out.player_count).toBe(150);
+  });
+
+  it("falls back to dynamic hostname and player list length without vars or counts", async () => {
+    stubServer({
+      "/info.json": { ...INFO_JSON, vars: {} },
+      "/dynamic.json": { hostname: "Only Hostname" },
+      "/players.json": PLAYERS_JSON,
+    });
+
+    const out = JSON.parse(
+      (await queryServerHandler({ host: "127.0.0.1", port: 30120 })).content[0].text,
+    );
+
+    expect(out.name).toBe("Only Hostname");
+    expect(out.player_count).toBe(2);
+    expect(out.max_players).toBeUndefined();
+  });
+
+  it("still succeeds when /dynamic.json is not served", async () => {
+    stubServer({ "/info.json": INFO_JSON, "/players.json": PLAYERS_JSON });
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+    const out = JSON.parse(result.content[0].text);
+
+    expect(result.isError).toBeUndefined();
+    expect(out.name).toBe("Test Server");
+    expect(out.max_players).toBe(48);
+    expect(out.player_count).toBe(2);
   });
 });
 
@@ -218,9 +407,8 @@ describe("cfx_searchReleases", () => {
   it("returns topics on happy path", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse({
           topics: [
             {
               id: 1234,
@@ -229,16 +417,13 @@ describe("cfx_searchReleases", () => {
               created_at: "2022-01-01T00:00:00.000Z",
               reply_count: 500,
               tags: ["esx", "framework"],
-              posters: [
-                {
-                  description: "Original Poster",
-                  user: { username: "esx-dev" },
-                },
-              ],
+              category_id: 7,
             },
           ],
+          // Real search.json shape: authors come from the matching posts.
+          posts: [{ id: 1, topic_id: 1234, post_number: 1, username: "esx-dev" }],
         }),
-      }),
+      ),
     );
 
     const result = await searchReleasesHandler({ query: "esx", limit: 10 });
@@ -246,15 +431,15 @@ describe("cfx_searchReleases", () => {
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain("ESX Framework");
     expect(result.content[0].text).toContain("forum.cfx.re");
+    expect(JSON.parse(result.content[0].text)[0].author).toBe("esx-dev");
   });
 
   it("returns message when no results found", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ topics: [] }),
-      }),
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse({ topics: [] }),
+      ),
     );
 
     const result = await searchReleasesHandler({
@@ -269,10 +454,7 @@ describe("cfx_searchReleases", () => {
   it("returns error response when API is unavailable", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: false,
-        status: 503,
-      }),
+      vi.fn().mockResolvedValueOnce(new Response("unavailable", { status: 503 })),
     );
 
     const result = await searchReleasesHandler({ query: "esx", limit: 5 });

@@ -6,13 +6,28 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  # Cancel superseded runs on PRs; never cancel runs on main.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
 
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20, 22]
+        os: [ubuntu-latest]
+        node-version: [22, 24]
+        # Most FiveM development and FXServer hosting happens on Windows.
+        include:
+          - os: windows-latest
+            node-version: 24
 
     steps:
       - uses: actions/checkout@v6
@@ -24,5 +39,9 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
+      # Start the built server and check it lists its tools.
+      - run: npm run smoke
+      - run: npm run typecheck
       - run: npm test

@@ -7,8 +7,8 @@
     "github": "https://github.com/TMHSDigital/cfx-mcp"
   },
   "installSteps": [
-    "Open Cursor IDE and go to <code>Settings</code> > <code>Extensions</code>",
-    "Search for <code>CFX MCP</code>",
-    "Click <code>Install</code> and reload"
+    "Install Node.js 22 or later",
+    "Run <code>npm install -g @tmhsdigital/cfx-mcp</code>",
+    "Add <code>{ \"mcpServers\": { \"cfx-mcp\": { \"command\": \"cfx-mcp\" } } }</code> to your MCP client config (Claude, Cursor, etc.)"
   ]
 }

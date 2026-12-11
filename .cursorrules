@@ -4,12 +4,13 @@ This is a mcp-server repository for CFX MCP development.
 
 ## Project structure
 
-- `src/` -- TypeScript source
-- `package.json` -- npm package manifest
+- `src/tools/` -- one file per MCP tool (handler + register)
+- `src/utils/cfx-api.ts` -- shared fetch helper, native database, validation
+- `src/**/__tests__/` -- Vitest tests
+- `package.json` -- npm package manifest (version source of truth)
 
 ## Conventions
 
-- Use conventional commits (feat:, fix:, chore:, docs:)
-- Never manually edit the version -- CI handles it
-- Skills need YAML frontmatter: title, description, globs
-- Rules need frontmatter: description, globs, alwaysApply
+- Use conventional commits (feat:, fix:, chore:, docs:); main only accepts squash-merged PRs
+- Build and test: `npm run build && npm test`
+- Releases: bump the version in package.json in a PR; release.yml tags and publishes on merge (see AGENTS.md)
