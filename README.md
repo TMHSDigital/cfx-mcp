@@ -35,9 +35,9 @@ Give either `host` (with an optional `port`) or `joinCode`:
 
 - `host` (string) - server IP or hostname (`127.0.0.1`, `play.example.com`). No URL scheme or port here.
 - `port` (number, optional, default `30120`) - server port.
-- `joinCode` (string) - a cfx.re join code or link (`abc123`, `https://cfx.re/join/abc123`). Looks the server up on the public Cfx.re server list, which works even when the server hides its address. Connect endpoints are not returned.
+- `joinCode` (string) - a cfx.re join code or link (`abc123`, `https://cfx.re/join/abc123`). Looks the server up on the public Cfx.re server list, which works even when the server hides its address. Connect endpoints are not returned. Uppercase letters in the code are converted to lowercase. The server list supplies the port.
 
-**Example**
+**Examples**
 ```json
 { "host": "play.example.com", "port": 30120 }
 ```
@@ -150,6 +150,7 @@ Set `CFX_MCP_DEBUG=1` to log one line per tool call (tool, arguments, duration, 
 ## Notes
 
 - All three tools are read-only. No credentials or API keys are required.
+- `cfx_queryServer` validates direct hosts and resolved host and port values before contacting the server. It validates join codes before sending them to the fixed Cfx.re lookup endpoint over HTTPS.
 - `cfx_queryServer` validates the `host` parameter to prevent arbitrary URL access. Supply a plain IP or hostname only.
 - Native databases are cached in memory for one hour per game; restart the server to refresh sooner. If a refresh fails (source down, offline), the previous copy keeps being used and the download is retried every 5 minutes.
 - Every request has a deadline that covers the whole response body: 5 seconds per endpoint for `cfx_queryServer`, 10 seconds for `cfx_searchReleases`, 30 seconds per native database file. Oversized responses are rejected (5 MB per server endpoint, 2 MB for forum search, 20 MB per native database).
