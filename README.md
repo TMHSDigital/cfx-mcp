@@ -109,7 +109,7 @@ From source (use the absolute path to your clone):
 
 - All three tools are read-only. No credentials or API keys are required.
 - `cfx_queryServer` validates the `host` parameter to prevent arbitrary URL access. Supply a plain IP or hostname only.
-- Native databases are cached in memory for one hour per game; restart the server to refresh sooner.
+- Native databases are cached in memory for one hour per game; restart the server to refresh sooner. If a refresh fails (source down, offline), the previous copy keeps being used and the download is retried every 5 minutes.
 - Every request has a deadline that covers the whole response body: 5 seconds per endpoint for `cfx_queryServer`, 10 seconds for `cfx_searchReleases`, 30 seconds per native database file. Oversized responses are rejected (5 MB per server endpoint, 2 MB for forum search, 20 MB per native database).
 
 ## Contributing

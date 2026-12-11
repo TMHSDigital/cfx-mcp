@@ -147,15 +147,31 @@ async function fetchNativesFile(url: string): Promise<NativesDb> {
 // Downloads in progress, so concurrent cold-cache calls share one fetch.
 const inFlight = new Map<string, Promise<NativesDb>>();
 
+// After a failed refresh, keep serving the previous copy for this long
+// before trying the download again.
+const STALE_RETRY_MS = 5 * 60 * 1000;
+
 // Game natives plus the CFX natives, keyed by namespace. Cached per game.
+// When a refresh fails but an earlier copy exists, that copy is returned:
+// native data changes rarely, so an old copy beats an error.
 export async function fetchNativesDb(game: Game = "gta5"): Promise<NativesDb> {
   const key = `natives:${game}`;
   const hit = getCached<NativesDb>(key);
   if (hit !== undefined) return hit;
 
-  const pending = inFlight.get(key);
-  if (pending) return pending;
+  // Concurrent callers share one download.
+  const load = inFlight.get(key) ?? loadNativesDb(game, key);
+  const stale = cache.get(key)?.data as NativesDb | undefined;
+  if (stale === undefined) return load;
+  try {
+    return await load;
+  } catch {
+    cache.set(key, { data: stale, expiresAt: Date.now() + STALE_RETRY_MS });
+    return stale;
+  }
+}
 
+function loadNativesDb(game: Game, key: string): Promise<NativesDb> {
   const load = (async () => {
     const [gameDb, cfxDb] = await Promise.all([
       fetchNativesFile(NATIVE_SOURCES[game]),
@@ -166,12 +182,13 @@ export async function fetchNativesDb(game: Game = "gta5"): Promise<NativesDb> {
     return data;
   })();
   inFlight.set(key, load);
-  try {
-    return await load;
-  } finally {
-    // Drop it on success (now cached) and on failure (so the next call retries).
-    inFlight.delete(key);
-  }
+  // Drop it once settled: on success it is cached, on failure the next call
+  // retries.
+  load.then(
+    () => inFlight.delete(key),
+    () => inFlight.delete(key),
+  );
+  return load;
 }
 
 // Native names are UPPER_SNAKE_CASE in the databases, but Lua, JS and C#
