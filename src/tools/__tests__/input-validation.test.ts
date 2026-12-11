@@ -9,6 +9,13 @@ import { getNativeHandler } from "../getNative.js";
 import { queryServerHandler } from "../queryServer.js";
 import { searchReleasesHandler } from "../searchReleases.js";
 
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 // Minimal mock natives DB for unit tests
 const MOCK_DB = {
   ENTITY: {
@@ -141,8 +148,8 @@ function stubNatives(overrides: Record<string, unknown> = {}) {
   };
   const fetchMock = vi.fn(async (url: string) => {
     const body = routes[url];
-    if (body === undefined) return { ok: false, status: 404 };
-    return { ok: true, status: 200, json: async () => body };
+    if (body === undefined) return new Response("not found", { status: 404 });
+    return jsonResponse(body);
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -302,14 +309,8 @@ describe("cfx_queryServer", () => {
       "fetch",
       vi.fn(async (url: string) => {
         const path = new URL(url).pathname;
-        if (!(path in routes)) return { ok: false, status: 404 };
-        const body = routes[path];
-        return {
-          ok: true,
-          status: 200,
-          json: async () => body,
-          text: async () => JSON.stringify(body),
-        };
+        if (!(path in routes)) return new Response("not found", { status: 404 });
+        return jsonResponse(routes[path]);
       }),
     );
   }
@@ -406,9 +407,8 @@ describe("cfx_searchReleases", () => {
   it("returns topics on happy path", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse({
           topics: [
             {
               id: 1234,
@@ -426,7 +426,7 @@ describe("cfx_searchReleases", () => {
             },
           ],
         }),
-      }),
+      ),
     );
 
     const result = await searchReleasesHandler({ query: "esx", limit: 10 });
@@ -439,10 +439,9 @@ describe("cfx_searchReleases", () => {
   it("returns message when no results found", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ topics: [] }),
-      }),
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse({ topics: [] }),
+      ),
     );
 
     const result = await searchReleasesHandler({
@@ -457,10 +456,7 @@ describe("cfx_searchReleases", () => {
   it("returns error response when API is unavailable", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: false,
-        status: 503,
-      }),
+      vi.fn().mockResolvedValueOnce(new Response("unavailable", { status: 503 })),
     );
 
     const result = await searchReleasesHandler({ query: "esx", limit: 5 });

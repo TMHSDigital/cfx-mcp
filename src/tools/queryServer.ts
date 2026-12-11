@@ -1,8 +1,15 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { isValidHost, errorResponse } from "../utils/cfx-api.js";
+import {
+  isValidHost,
+  errorResponse,
+  fetchLimited,
+  parseJson,
+} from "../utils/cfx-api.js";
 
 const FETCH_TIMEOUT_MS = 5_000;
+// /players.json on a full 2048-slot server is well under 1 MB.
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
 const inputSchema = {
   host: z
@@ -14,20 +21,12 @@ const inputSchema = {
   port: z.number().int().min(1).max(65535).default(30120),
 };
 
-async function fetchWithTimeout(
-  url: string,
-  timeoutMs = FETCH_TIMEOUT_MS,
-): Promise<Response> {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
-      signal: controller.signal,
-      headers: { "User-Agent": "cfx-mcp/0.1.0" },
-    });
-  } finally {
-    clearTimeout(id);
-  }
+// The timeout covers the whole request, body included.
+function fetchEndpoint(url: string) {
+  return fetchLimited(url, {
+    timeoutMs: FETCH_TIMEOUT_MS,
+    maxBytes: MAX_RESPONSE_BYTES,
+  });
 }
 
 export async function queryServerHandler({
@@ -51,12 +50,17 @@ export async function queryServerHandler({
   const baseUrl = `http://${host}:${port}`;
 
   const [infoSettled, playersSettled, dynamicSettled] = await Promise.allSettled([
-    fetchWithTimeout(`${baseUrl}/info.json`),
-    fetchWithTimeout(`${baseUrl}/players.json`),
-    fetchWithTimeout(`${baseUrl}/dynamic.json`),
+    fetchEndpoint(`${baseUrl}/info.json`),
+    fetchEndpoint(`${baseUrl}/players.json`),
+    fetchEndpoint(`${baseUrl}/dynamic.json`),
   ]);
 
   if (infoSettled.status === "rejected") {
+    const reason = infoSettled.reason;
+    // Timeouts and oversize responses already carry a clear message.
+    if (reason instanceof Error && /timed out|larger than/.test(reason.message)) {
+      return errorResponse(reason);
+    }
     return errorResponse(
       new Error(
         `Could not reach server at ${host}:${port}. The server may be offline, unreachable, or the port may be firewalled.`,
@@ -73,11 +77,11 @@ export async function queryServerHandler({
     );
   }
 
-  const info = (await infoRes.json()) as Record<string, unknown>;
+  const info = parseJson(infoRes) as Record<string, unknown>;
 
   let players: unknown[] = [];
   if (playersSettled.status === "fulfilled" && playersSettled.value.ok) {
-    players = (await playersSettled.value.json()) as unknown[];
+    players = parseJson(playersSettled.value) as unknown[];
   }
   if (!Array.isArray(players)) players = [];
 
@@ -85,7 +89,7 @@ export async function queryServerHandler({
   // Best effort: older or locked-down servers may not serve it.
   let dynamic: Record<string, unknown> = {};
   if (dynamicSettled.status === "fulfilled" && dynamicSettled.value.ok) {
-    const parsed = (await dynamicSettled.value.json()) as unknown;
+    const parsed = parseJson(dynamicSettled.value);
     if (isRecord(parsed)) dynamic = parsed;
   }
 
