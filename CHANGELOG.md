@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Outbound requests can no longer hang a tool call: deadlines now cover reading the response body, `cfx_getNative` and `cfx_searchReleases` got timeouts (30 s and 10 s), and response sizes are capped (#18)
 - `cfx_getNative` now finds CitizenFX natives (events, server-side, player identifiers): they are in `natives_cfx.json`, which was never loaded. RedM natives are available with the new `game: "rdr3"` argument (from alloc8or's RDR3 native database); before, only GTA V natives were searched despite the RedM claim (#17)
 - `cfx_queryServer` now reads name, description, map, game type and max players from where FXServer actually serves them (`/dynamic.json` and `info.json` `vars`); before, these were always missing. The player list is trimmed to id, name and ping and capped at 100 (#16)
 

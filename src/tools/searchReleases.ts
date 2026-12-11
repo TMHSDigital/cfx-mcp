@@ -1,8 +1,10 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { errorResponse } from "../utils/cfx-api.js";
+import { errorResponse, fetchLimited, parseJson } from "../utils/cfx-api.js";
 
 const DISCOURSE_SEARCH = "https://forum.cfx.re/search.json";
+const SEARCH_TIMEOUT_MS = 10_000;
+const SEARCH_MAX_BYTES = 2 * 1024 * 1024;
 
 interface DiscourseSearchResult {
   topics?: Array<{
@@ -44,11 +46,10 @@ export async function searchReleasesHandler({
   });
   const url = `${DISCOURSE_SEARCH}?${params.toString()}`;
 
-  const res = await fetch(url, {
-    headers: {
-      "User-Agent": "cfx-mcp/0.1.0",
-      Accept: "application/json",
-    },
+  const res = await fetchLimited(url, {
+    timeoutMs: SEARCH_TIMEOUT_MS,
+    maxBytes: SEARCH_MAX_BYTES,
+    headers: { Accept: "application/json" },
   });
 
   if (!res.ok) {
@@ -59,7 +60,7 @@ export async function searchReleasesHandler({
     );
   }
 
-  const data = (await res.json()) as DiscourseSearchResult;
+  const data = parseJson(res) as DiscourseSearchResult;
 
   const topics = (data.topics ?? []).slice(0, limit).map((t) => ({
     title: t.title,

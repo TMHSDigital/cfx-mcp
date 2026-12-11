@@ -37,6 +37,74 @@ export function clearCache(): void {
   cache.clear();
 }
 
+export interface FetchedBody {
+  ok: boolean;
+  status: number;
+  bytes: Uint8Array;
+}
+
+// Fetch a URL and read its whole body under one deadline and a size cap.
+// A plain fetch() timeout only covers the response headers; a server that
+// sends headers and then stalls the body would hang the tool call.
+export async function fetchLimited(
+  url: string,
+  {
+    timeoutMs,
+    maxBytes,
+    headers = {},
+  }: { timeoutMs: number; maxBytes: number; headers?: Record<string, string> },
+): Promise<FetchedBody> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal,
+      headers: { "User-Agent": "cfx-mcp/0.1.0", ...headers },
+    });
+    const tooLarge = () =>
+      new Error(`Response from ${url} is larger than ${maxBytes} bytes.`);
+
+    const declared = Number(res.headers.get("content-length"));
+    if (declared > maxBytes) {
+      await res.body?.cancel();
+      throw tooLarge();
+    }
+
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (res.body) {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw tooLarge();
+        }
+        chunks.push(value);
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { ok: res.ok, status: res.status, bytes };
+  } catch (error) {
+    if (signal.aborted) {
+      throw new Error(
+        `Request to ${url} timed out after ${timeoutMs / 1000} seconds.`,
+      );
+    }
+    throw error;
+  }
+}
+
+export function parseJson(body: FetchedBody): unknown {
+  return JSON.parse(new TextDecoder().decode(body.bytes));
+}
+
 export const NativeParamSchema = z.object({
   name: z.string(),
   type: z.string(),
@@ -60,16 +128,20 @@ export const NativeEntrySchema = z.object({
 export type NativeEntry = z.infer<typeof NativeEntrySchema>;
 export type NativesDb = Record<string, Record<string, NativeEntry>>;
 
+const NATIVES_TIMEOUT_MS = 30_000;
+const NATIVES_MAX_BYTES = 20 * 1024 * 1024; // the files are about 0.5-3 MB
+
 async function fetchNativesFile(url: string): Promise<NativesDb> {
-  const res = await fetch(url, {
-    headers: { "User-Agent": "cfx-mcp/0.1.0" },
+  const res = await fetchLimited(url, {
+    timeoutMs: NATIVES_TIMEOUT_MS,
+    maxBytes: NATIVES_MAX_BYTES,
   });
   if (!res.ok) {
     throw new Error(
       `Failed to fetch native database: HTTP ${res.status} from ${url}`,
     );
   }
-  return (await res.json()) as NativesDb;
+  return parseJson(res) as NativesDb;
 }
 
 // Game natives plus the CFX natives, keyed by namespace. Cached per game.
