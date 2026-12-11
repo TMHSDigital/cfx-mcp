@@ -208,20 +208,51 @@ function summarizeServer(
   const players = Array.isArray(playersInput) ? playersInput : [];
   const vars = isRecord(info.vars) ? info.vars : {};
 
+  const resources = Array.isArray(info.resources) ? info.resources : [];
+  const varEntries = Object.entries(vars);
+
+  // Everything below comes from the server, so each field is bounded: the
+  // result goes straight into the agent's context.
   return {
-    name: stripColorCodes(vars.sv_projectName ?? dynamic.hostname),
-    hostname: stripColorCodes(dynamic.hostname),
-    description: stripColorCodes(vars.sv_projectDesc),
-    mapname: dynamic.mapname,
-    gametype: dynamic.gametype,
-    server_version: info.server,
+    name: clip(stripColorCodes(vars.sv_projectName ?? dynamic.hostname)),
+    hostname: clip(stripColorCodes(dynamic.hostname)),
+    description: clip(stripColorCodes(vars.sv_projectDesc)),
+    mapname: scalar(dynamic.mapname),
+    gametype: scalar(dynamic.gametype),
+    server_version: scalar(info.server),
     player_count: toNumber(dynamic.clients) ?? players.length,
     max_players: toNumber(dynamic.sv_maxclients ?? vars.sv_maxClients),
     players: players.slice(0, MAX_PLAYERS_LISTED).map(summarizePlayer),
     players_truncated: players.length > MAX_PLAYERS_LISTED,
-    resources: info.resources,
-    vars,
+    resources: resources.slice(0, MAX_RESOURCES_LISTED).map(scalar),
+    resources_truncated: resources.length > MAX_RESOURCES_LISTED,
+    vars: Object.fromEntries(
+      varEntries
+        .slice(0, MAX_VARS_LISTED)
+        .map(([key, value]) => [clip(key), scalar(value)])
+        .filter(([, value]) => value !== undefined),
+    ),
+    vars_truncated: varEntries.length > MAX_VARS_LISTED,
   };
+}
+
+// Real servers stay well inside these: a few hundred resources, a few dozen
+// short vars.
+const MAX_RESOURCES_LISTED = 500;
+const MAX_VARS_LISTED = 100;
+const MAX_TEXT_LENGTH = 500;
+
+function clip<T>(value: T): T | string {
+  return typeof value === "string" && value.length > MAX_TEXT_LENGTH
+    ? `${value.slice(0, MAX_TEXT_LENGTH)}...`
+    : value;
+}
+
+// Strings (clipped), numbers and booleans; anything else is dropped.
+function scalar(value: unknown): string | number | boolean | undefined {
+  if (typeof value === "string") return clip(value);
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  return undefined;
 }
 
 function tryParseJson(body: Parameters<typeof parseJson>[0]): unknown {
@@ -256,7 +287,7 @@ function toNumber(value: unknown): number | undefined {
 // account identifiers and network endpoints, which agents do not need.
 function summarizePlayer(player: unknown): { id?: unknown; name?: unknown; ping?: unknown } {
   if (!isRecord(player)) return {};
-  return { id: player.id, name: player.name, ping: player.ping };
+  return { id: scalar(player.id), name: scalar(player.name), ping: scalar(player.ping) };
 }
 
 export function register(server: McpServer): void {
