@@ -4,6 +4,12 @@ All notable changes to CFX MCP will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- `cfx_queryServer` accepts a Cfx.re join code or join URL to look up a FiveM server.
+
 ## [0.1.0] - 2026-05-24
 
 ### Added
