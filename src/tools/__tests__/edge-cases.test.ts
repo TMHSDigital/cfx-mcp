@@ -125,6 +125,34 @@ describe("lookupNative name forms (#24)", () => {
       hash: "0x3FEF770D40960D5A",
     });
   });
+
+  // natives_cfx.json writes hashes without leading zeros, and one GTA V key
+  // is lowercase (#82).
+  const MIXED: NativesDb = {
+    CFX: { "0x8AC7AE9": { name: "SHORT_HASH_NATIVE" } },
+    PLAYER: { "0xe8e3fcf72eac0ef8": { name: "LOWERCASE_KEY_NATIVE", jhash: "0x0ABC1234" } },
+  };
+
+  it.each(["0x8AC7AE9", "0x08ac7ae9", "0X08AC7AE9"])(
+    "finds a hash stored without leading zeros from %s",
+    (query) => {
+      expect(lookupNative(MIXED, query)).toMatchObject({
+        name: "SHORT_HASH_NATIVE",
+        hash: "0x8AC7AE9",
+      });
+    },
+  );
+
+  it.each(["0xE8E3FCF72EAC0EF8", "0xe8e3fcf72eac0ef8"])(
+    "finds a native whose key is lowercase from %s",
+    (query) => {
+      expect(lookupNative(MIXED, query)).toMatchObject({ name: "LOWERCASE_KEY_NATIVE" });
+    },
+  );
+
+  it("compares jhash by value too", () => {
+    expect(lookupNative(MIXED, "0xabc1234")).toMatchObject({ name: "LOWERCASE_KEY_NATIVE" });
+  });
 });
 
 describe("compact partial results (#25)", () => {

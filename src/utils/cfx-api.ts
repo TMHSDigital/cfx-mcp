@@ -198,6 +198,15 @@ function normalizeName(name: string): string {
   return name.toUpperCase().replace(/_/g, "");
 }
 
+// Hashes are compared by value: the databases are not consistent about case
+// or leading zeros (natives_cfx.json writes 0x8AC7AE9, not 0x08AC7AE9).
+// Returns e.g. "0x8AC7AE9", or undefined if the text is not a hex hash.
+function normalizeHash(text: string): string | undefined {
+  const match = /^0x([0-9a-f]{1,16})$/i.exec(text);
+  if (match === null) return undefined;
+  return `0x${match[1].replace(/^0+(?=.)/, "").toUpperCase()}`;
+}
+
 export interface NativeSearch {
   match: "exact" | "partial" | "none";
   results: NativeEntry[];
@@ -224,12 +233,12 @@ export function searchNatives(
   });
   const none: NativeSearch = { match: "none", results: [], total: 0 };
 
-  if (/^0x[0-9A-Fa-f]{8,16}$/.test(q)) {
-    const upper = ("0x" + q.slice(2).toUpperCase()) as string;
-    const byHash = entries.filter((e) => e.hash === upper);
+  const qHash = normalizeHash(q);
+  if (qHash !== undefined) {
+    const byHash = entries.filter((e) => e.hash !== undefined && normalizeHash(e.hash) === qHash);
     if (byHash.length > 0) return exact(byHash.slice(0, 1));
     // Fall back to the Jenkins (joaat) hash some tools and older docs use.
-    const byJhash = entries.filter((e) => e.jhash?.toUpperCase() === upper.toUpperCase());
+    const byJhash = entries.filter((e) => e.jhash !== undefined && normalizeHash(e.jhash) === qHash);
     return byJhash.length > 0 ? exact(byJhash.slice(0, 1)) : none;
   }
 
