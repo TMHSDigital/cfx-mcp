@@ -337,16 +337,36 @@ export function errorResponse(error: unknown): ToolResult & { isError: true } {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
+// Set CFX_MCP_DEBUG=1 to log one line per tool call to stderr (the MCP
+// client's server log). stdout carries the protocol and is never used.
+export function debugEnabled(): boolean {
+  return /^(1|true|yes|on)$/i.test(process.env.CFX_MCP_DEBUG ?? "");
+}
+
+function logToolCall(name: string, args: unknown, ms: number, result: ToolResult): void {
+  let argText = JSON.stringify(args) ?? "";
+  if (argText.length > 200) argText = `${argText.slice(0, 200)}...`;
+  const outcome = result.isError
+    ? `error: ${result.content[0]?.text ?? ""}`
+    : `ok (${result.content[0]?.text.length ?? 0} chars)`;
+  process.stderr.write(`[cfx-mcp] ${name} ${argText} ${Math.round(ms)}ms ${outcome}\n`);
+}
+
 // The one error boundary for tool handlers: anything thrown becomes an
 // error result, whether the handler is called by the MCP server or directly.
 export function toolHandler<A>(
   handler: (args: A) => Promise<ToolResult>,
+  name = "tool",
 ): (args: A) => Promise<ToolResult> {
   return async (args) => {
+    const started = performance.now();
+    let result: ToolResult;
     try {
-      return await handler(args);
+      result = await handler(args);
     } catch (error) {
-      return errorResponse(error);
+      result = errorResponse(error);
     }
+    if (debugEnabled()) logToolCall(name, args, performance.now() - started, result);
+    return result;
   };
 }
