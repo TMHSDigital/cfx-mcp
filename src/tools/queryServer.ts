@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   isValidHost,
   errorResponse,
+  networkErrorDetail,
   fetchLimited,
   parseJson,
   textResult,
@@ -97,7 +98,7 @@ async function queryByHost(host: string, port: number): Promise<ToolResult> {
     }
     return errorResponse(
       new Error(
-        `Could not reach server at ${host}:${port}. The server may be offline, unreachable, or the port may be firewalled.`,
+        `Could not reach server at ${host}:${port}${formatDetail(networkErrorDetail(reason))}. The server may be offline, unreachable, or the port may be firewalled.`,
       ),
     );
   }
@@ -232,6 +233,10 @@ function tryParseJson(body: Parameters<typeof parseJson>[0]): unknown {
 }
 
 const MAX_PLAYERS_LISTED = 100;
+
+function formatDetail(detail: string | undefined): string {
+  return detail === undefined ? "" : ` (${detail})`;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
