@@ -145,19 +145,34 @@ async function fetchNativesFile(url: string): Promise<NativesDb> {
   return parseJson(res) as NativesDb;
 }
 
+// Downloads in progress, so concurrent cold-cache calls share one fetch.
+const inFlight = new Map<string, Promise<NativesDb>>();
+
 // Game natives plus the CFX natives, keyed by namespace. Cached per game.
 export async function fetchNativesDb(game: Game = "gta5"): Promise<NativesDb> {
   const key = `natives:${game}`;
   const hit = getCached<NativesDb>(key);
   if (hit !== undefined) return hit;
 
-  const [gameDb, cfxDb] = await Promise.all([
-    fetchNativesFile(NATIVE_SOURCES[game]),
-    fetchNativesFile(NATIVE_SOURCES.cfx),
-  ]);
-  const data: NativesDb = { ...gameDb, ...cfxDb };
-  setCached(key, data);
-  return data;
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+
+  const load = (async () => {
+    const [gameDb, cfxDb] = await Promise.all([
+      fetchNativesFile(NATIVE_SOURCES[game]),
+      fetchNativesFile(NATIVE_SOURCES.cfx),
+    ]);
+    const data: NativesDb = { ...gameDb, ...cfxDb };
+    setCached(key, data);
+    return data;
+  })();
+  inFlight.set(key, load);
+  try {
+    return await load;
+  } finally {
+    // Drop it on success (now cached) and on failure (so the next call retries).
+    inFlight.delete(key);
+  }
 }
 
 // Native names are UPPER_SNAKE_CASE in the databases, but Lua, JS and C#

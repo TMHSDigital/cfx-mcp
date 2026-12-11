@@ -339,3 +339,133 @@ describe("cfx_searchReleases edge cases", () => {
     );
   });
 });
+
+// ---- #27 handler edge cases ----
+
+describe("handler edge cases (#27)", () => {
+  const INFO = { server: "FXServer", resources: [], vars: { sv_projectName: "S" } };
+
+  function stubServer(routes: Record<string, () => Response>) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const route = routes[new URL(url).pathname];
+        return route ? route() : new Response("not found", { status: 404 });
+      }),
+    );
+  }
+
+  it("succeeds when /players.json is not valid JSON", async () => {
+    stubServer({
+      "/info.json": () => jsonResponse(INFO),
+      "/players.json": () => new Response("<html>oops</html>", { status: 200 }),
+    });
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0].text).players).toEqual([]);
+  });
+
+  it("succeeds when /dynamic.json is not valid JSON", async () => {
+    stubServer({
+      "/info.json": () => jsonResponse(INFO),
+      "/dynamic.json": () => new Response("{broken", { status: 200 }),
+    });
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0].text).name).toBe("S");
+  });
+
+  it.each([null, [1, 2], "text", 42])(
+    "returns a clear error when /info.json is %j",
+    async (body) => {
+      stubServer({ "/info.json": () => jsonResponse(body) });
+
+      const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("unexpected /info.json");
+      expect(result.content[0].text).not.toContain("TypeError");
+    },
+  );
+
+  it.each(["   ", "___", " _ "])(
+    "does not return arbitrary natives for the query %j",
+    async (query) => {
+      const fetchMock = vi.fn(async (url: string) =>
+        url === NATIVE_SOURCES.cfx
+          ? jsonResponse({ CFX: {} })
+          : jsonResponse({ ENTITY: { "0x01": { name: "GET_ENTITY_COORDS" } } }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const { getNativeHandler } = await import("../getNative.js");
+      const result = await getNativeHandler({ query });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain("GET_ENTITY_COORDS");
+    },
+  );
+
+  it("shares one download between concurrent cold-cache calls", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const fetchMock = vi.fn(async (url: string) => {
+      await gate;
+      return url === NATIVE_SOURCES.cfx ? jsonResponse({ CFX: {} }) : jsonResponse({ E: {} });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const calls = Promise.all([
+      fetchNativesDb("gta5"),
+      fetchNativesDb("gta5"),
+      fetchNativesDb("gta5"),
+    ]);
+    release();
+    const [a, b, c] = await calls;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2); // one game file + one cfx file
+    expect(a).toBe(b);
+    expect(b).toBe(c);
+  });
+
+  it("retries after a failed download instead of caching the failure", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockImplementation(async (url: string) =>
+        url === NATIVE_SOURCES.cfx ? jsonResponse({ CFX: {} }) : jsonResponse({ E: {} }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchNativesDb("gta5")).rejects.toThrow("network down");
+    await expect(fetchNativesDb("gta5")).resolves.toHaveProperty("CFX");
+  });
+
+  it("sets the release author from post #1 and falls back to unknown", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          topics: [
+            { id: 1, title: "A", slug: "a", created_at: "", reply_count: 0 },
+            { id: 2, title: "B", slug: "b", created_at: "", reply_count: 0 },
+          ],
+          posts: [
+            { topic_id: 1, post_number: 1, username: "author-a" },
+            { topic_id: 2, post_number: 7, username: "a-replier" },
+          ],
+        }),
+      ),
+    );
+
+    const out = JSON.parse(
+      (await searchReleasesHandler({ query: "x", limit: 5 })).content[0].text,
+    );
+
+    expect(out.map((t: { author: string }) => t.author)).toEqual(["author-a", "unknown"]);
+  });
+});

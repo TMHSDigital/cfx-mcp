@@ -6,6 +6,8 @@ const DISCOURSE_SEARCH = "https://forum.cfx.re/search.json";
 const SEARCH_TIMEOUT_MS = 10_000;
 const SEARCH_MAX_BYTES = 2 * 1024 * 1024;
 
+// Shape of forum.cfx.re/search.json (checked live): topics carry no
+// poster data; the matching posts, with username, are in posts[].
 interface DiscourseSearchResult {
   topics?: Array<{
     id: number;
@@ -14,16 +16,18 @@ interface DiscourseSearchResult {
     created_at: string;
     reply_count: number;
     tags?: string[];
-    posters?: Array<{
-      description: string;
-      user?: { username: string };
-    }>;
+  }>;
+  posts?: Array<{
+    topic_id: number;
+    post_number: number;
+    username: string;
   }>;
 }
 
 const inputSchema = {
   query: z
     .string()
+    .trim()
     .min(1)
     .describe(
       "Search terms for cfx.re community releases (e.g. 'vehicle spawn menu', 'esx banking', 'vrp framework').",
@@ -62,12 +66,17 @@ export async function searchReleasesHandler({
 
   const data = parseJson(res) as DiscourseSearchResult;
 
+  // The release author is whoever wrote post #1 of the topic. Search only
+  // returns the posts that matched, so post #1 may be missing.
+  const authors = new Map<number, string>();
+  for (const post of data.posts ?? []) {
+    if (post.post_number === 1) authors.set(post.topic_id, post.username);
+  }
+
   const topics = (data.topics ?? []).slice(0, limit).map((t) => ({
     title: t.title,
     url: `https://forum.cfx.re/t/${t.slug}/${t.id}`,
-    author:
-      t.posters?.find((p) => p.description.includes("Original Poster"))?.user
-        ?.username ?? "unknown",
+    author: authors.get(t.id) ?? "unknown",
     created_at: t.created_at,
     reply_count: t.reply_count,
     tags: t.tags ?? [],
