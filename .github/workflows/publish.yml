@@ -1,8 +1,11 @@
 name: Publish to npm
 
+# Called by release.yml after it creates a new tag. A release created with
+# GITHUB_TOKEN does not trigger other workflows, so this cannot listen for
+# the `release` event. Can also be run by hand from the Actions tab.
 on:
-  release:
-    types: [published]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,6 +14,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v6
@@ -21,10 +25,30 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
 
-      - run: npm install -g npm@latest
-      - run: npm ci
-      - run: npm run build
-      - run: npm test
-      - run: npm publish --provenance --access public
+      # npm 11.5+ supports trusted publishing (OIDC) and provenance.
+      - run: npm install -g npm@11
+
+      - name: Skip if this version is already on npm
+        id: check
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "$name@$version is already published, skipping"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.check.outputs.skip == 'false'
+        run: npm ci
+      - if: steps.check.outputs.skip == 'false'
+        run: npm run build
+      - if: steps.check.outputs.skip == 'false'
+        run: npm test
+      - if: steps.check.outputs.skip == 'false'
+        run: npm publish --provenance --access public
         env:
+          # Optional: with npm trusted publishing configured for this
+          # package, no token is needed.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
