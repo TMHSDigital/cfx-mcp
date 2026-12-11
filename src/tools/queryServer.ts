@@ -49,6 +49,8 @@ function fetchEndpoint(url: string) {
   return fetchLimited(url, {
     timeoutMs: FETCH_TIMEOUT_MS,
     maxBytes: MAX_RESPONSE_BYTES,
+    // The queried server is untrusted: never let it redirect the request.
+    followRedirects: false,
   });
 }
 
@@ -92,7 +94,7 @@ async function queryByHost(host: string, port: number): Promise<ToolResult> {
   if (infoSettled.status === "rejected") {
     const reason = infoSettled.reason;
     // Timeouts and oversize responses already carry a clear message.
-    if (reason instanceof Error && /timed out|larger than/.test(reason.message)) {
+    if (reason instanceof Error && /timed out|larger than|redirect/.test(reason.message)) {
       return errorResponse(reason);
     }
     return errorResponse(
@@ -111,7 +113,7 @@ async function queryByHost(host: string, port: number): Promise<ToolResult> {
     );
   }
 
-  const info = parseJson(infoRes);
+  const info = tryParseJson(infoRes);
   if (!isRecord(info)) {
     return errorResponse(
       new Error(
