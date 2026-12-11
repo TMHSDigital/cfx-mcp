@@ -58,6 +58,8 @@ Search the cfx.re community releases forum via the public Discourse search API.
 
 ## Running as an MCP server
 
+Requires Node.js 22 or later (tested on 22 and 24).
+
 ```bash
 npm install -g @tmhsdigital/cfx-mcp
 cfx-mcp
