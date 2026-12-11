@@ -283,9 +283,40 @@ export function textResult(value: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
+// Short explanations for the network error codes users actually hit.
+const NETWORK_ERROR_HINTS: Record<string, string> = {
+  ENOTFOUND: "hostname not found",
+  EAI_AGAIN: "DNS lookup failed temporarily",
+  ECONNREFUSED: "connection refused",
+  ECONNRESET: "connection reset",
+  ETIMEDOUT: "connection timed out",
+  UND_ERR_CONNECT_TIMEOUT: "connection timed out",
+  EHOSTUNREACH: "host unreachable",
+  ENETUNREACH: "network unreachable",
+};
+
+// Node's fetch throws "fetch failed" and keeps the real reason (DNS, refused
+// connection, TLS) in error.cause. Returns e.g. "ENOTFOUND: hostname not found".
+export function networkErrorDetail(error: unknown): string | undefined {
+  let cause: unknown = error instanceof Error ? error.cause : undefined;
+  // A failed connection to several addresses arrives as an AggregateError.
+  if (cause instanceof AggregateError && cause.errors.length > 0) cause = cause.errors[0];
+  if (!(cause instanceof Error)) return undefined;
+  const code = (cause as { code?: unknown }).code;
+  if (typeof code === "string") {
+    const hint = NETWORK_ERROR_HINTS[code];
+    return hint ? `${code}: ${hint}` : code;
+  }
+  // fetch refuses a fixed list of "unsafe" ports (e.g. 1, 22, 25, 6665-6669).
+  if (cause.message === "bad port") return "port blocked by fetch as unsafe";
+  return cause.message || undefined;
+}
+
 export function errorResponse(error: unknown): ToolResult & { isError: true } {
-  const message =
+  let message =
     error instanceof Error ? error.message : "An unknown error occurred.";
+  const detail = networkErrorDetail(error);
+  if (detail !== undefined && !message.includes(detail)) message += ` (${detail})`;
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
