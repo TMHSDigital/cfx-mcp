@@ -11,10 +11,13 @@
 
 ### cfx_getNative
 
-Look up a FiveM or RedM native function by exact name, partial name, or hex hash. The full native database (~5 MB) is fetched once from `runtime.fivem.net` and cached in memory for the session.
+Look up a FiveM (GTA V) or RedM (RDR3) native function by exact name, partial name, or hex hash. CitizenFX natives (events, server-side, player identifiers) are included for both games.
+
+Sources: GTA V natives and CFX natives from `runtime.fivem.net/doc` (`natives.json`, `natives_cfx.json`); RDR3 natives from the community [`alloc8or/rdr3-nativedb-data`](https://github.com/alloc8or/rdr3-nativedb-data) database. Each game's database (about 3 MB) is downloaded on first use and cached in memory for one hour.
 
 **Args**
 - `query` (string, required) - native name (`GET_ENTITY_COORDS`), partial name (`ENTITY_COORDS`), or hex hash (`0x3FEF770D40960D5A`). Partial matches return up to 20 results.
+- `game` (string, optional, default `gta5`) - `gta5` for FiveM or `rdr3` for RedM.
 
 **Example**
 ```json
@@ -84,7 +87,7 @@ Add to your MCP client config (Claude Desktop, Cursor, etc.):
 
 - All three tools are read-only. No credentials or API keys are required.
 - `cfx_queryServer` validates the `host` parameter to prevent arbitrary URL access. Supply a plain IP or hostname only.
-- The native database is cached per process. Restart the server to force a refresh.
+- Native databases are cached in memory for one hour per game; restart the server to refresh sooner.
 
 ## Contributing
 

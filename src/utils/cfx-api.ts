@@ -1,6 +1,19 @@
 import { z } from "zod";
 
-const NATIVES_URL = "https://runtime.fivem.net/doc/natives.json";
+// Native databases. The game files hold only the game's own natives; the
+// CitizenFX natives (events, server-side, player identifiers, ...) are a
+// separate file and apply to both games.
+export const NATIVE_SOURCES = {
+  gta5: "https://runtime.fivem.net/doc/natives.json",
+  // Community-maintained RDR3 native database (alloc8or), also used by
+  // rdr3natives.com. runtime.fivem.net does not publish an RDR3 JSON.
+  rdr3: "https://raw.githubusercontent.com/alloc8or/rdr3-nativedb-data/master/natives.json",
+  cfx: "https://runtime.fivem.net/doc/natives_cfx.json",
+} as const;
+
+export type Game = "gta5" | "rdr3";
+export const GAMES = ["gta5", "rdr3"] as const;
+
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
 interface CacheEntry<T> {
@@ -47,20 +60,30 @@ export const NativeEntrySchema = z.object({
 export type NativeEntry = z.infer<typeof NativeEntrySchema>;
 export type NativesDb = Record<string, Record<string, NativeEntry>>;
 
-export async function fetchNativesDb(): Promise<NativesDb> {
-  const hit = getCached<NativesDb>("natives");
-  if (hit !== undefined) return hit;
-
-  const res = await fetch(NATIVES_URL, {
+async function fetchNativesFile(url: string): Promise<NativesDb> {
+  const res = await fetch(url, {
     headers: { "User-Agent": "cfx-mcp/0.1.0" },
   });
   if (!res.ok) {
     throw new Error(
-      `Failed to fetch native database: HTTP ${res.status} from ${NATIVES_URL}`,
+      `Failed to fetch native database: HTTP ${res.status} from ${url}`,
     );
   }
-  const data = (await res.json()) as NativesDb;
-  setCached("natives", data);
+  return (await res.json()) as NativesDb;
+}
+
+// Game natives plus the CFX natives, keyed by namespace. Cached per game.
+export async function fetchNativesDb(game: Game = "gta5"): Promise<NativesDb> {
+  const key = `natives:${game}`;
+  const hit = getCached<NativesDb>(key);
+  if (hit !== undefined) return hit;
+
+  const [gameDb, cfxDb] = await Promise.all([
+    fetchNativesFile(NATIVE_SOURCES[game]),
+    fetchNativesFile(NATIVE_SOURCES.cfx),
+  ]);
+  const data: NativesDb = { ...gameDb, ...cfxDb };
+  setCached(key, data);
   return data;
 }
 
