@@ -16,7 +16,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v6
-      - uses: TMHSDigital/Developer-Tools-Directory/.github/actions/drift-check@1181ee5031846d96c4a8472a42dc603ae76b8daa # v1.9
+      - uses: TMHSDigital/Developer-Tools-Directory/.github/actions/drift-check@f10dd5e060ffcd30e44b950c09af970f96579ff8 # v1.20.0
         with:
           mode: self
           format: gh-summary
