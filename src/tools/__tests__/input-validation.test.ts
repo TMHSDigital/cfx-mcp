@@ -183,32 +183,136 @@ describe("cfx_queryServer", () => {
     expect(result.content[0].text).toContain("Could not reach server");
   });
 
-  it("returns server info on happy path", async () => {
+  // Shapes match what FXServer serves (checked against live servers):
+  // /info.json has no name, map or game type; /dynamic.json does.
+  const INFO_JSON = {
+    enforceSteamAuth: false,
+    enhancedHostSupport: true,
+    icon: "iVBORw0KGgo=",
+    resources: ["spawnmanager", "mapmanager"],
+    server: "FXServer-master SERVER v1.0.0.38386 linux",
+    vars: {
+      sv_projectName: "^1Test ^7Server",
+      sv_projectDesc: "A test server",
+      sv_maxClients: "48",
+      locale: "en-US",
+      tags: "roleplay",
+    },
+    version: 1234567,
+  };
+  const DYNAMIC_JSON = {
+    clients: 2,
+    gametype: "Freeroam",
+    hostname: "^2Test Server | Discord",
+    iv: "123",
+    mapname: "Los Santos",
+    sv_maxclients: "48",
+  };
+  const PLAYERS_JSON = [
+    { endpoint: "127.0.0.1", id: 1, identifiers: ["license:abc"], name: "Player1", ping: 45 },
+    { endpoint: "127.0.0.1", id: 2, identifiers: ["license:def"], name: "Player2", ping: 60 },
+  ];
+
+  function stubServer(routes: Record<string, unknown>) {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce({
+      vi.fn(async (url: string) => {
+        const path = new URL(url).pathname;
+        if (!(path in routes)) return { ok: false, status: 404 };
+        const body = routes[path];
+        return {
           ok: true,
-          json: async () => ({
-            serverName: "Test Server",
-            gametype: "Freeroam",
-            mapname: "Los Santos",
-            server: "FXServer v1.0.0",
-            resources: ["spawnmanager"],
-          }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [{ name: "Player1", id: 1, ping: 45 }],
-        }),
+          status: 200,
+          json: async () => body,
+          text: async () => JSON.stringify(body),
+        };
+      }),
     );
+  }
+
+  it("returns name, map, game type and counts from real endpoint shapes", async () => {
+    stubServer({
+      "/info.json": INFO_JSON,
+      "/dynamic.json": DYNAMIC_JSON,
+      "/players.json": PLAYERS_JSON,
+    });
 
     const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
 
     expect(result.isError).toBeUndefined();
-    expect(result.content[0].text).toContain("Test Server");
-    expect(result.content[0].text).toContain("Player1");
+    const out = JSON.parse(result.content[0].text);
+    expect(out.name).toBe("Test Server");
+    expect(out.hostname).toBe("Test Server | Discord");
+    expect(out.description).toBe("A test server");
+    expect(out.mapname).toBe("Los Santos");
+    expect(out.gametype).toBe("Freeroam");
+    expect(out.player_count).toBe(2);
+    expect(out.max_players).toBe(48);
+    expect(out.server_version).toContain("FXServer");
+    expect(out.resources).toEqual(["spawnmanager", "mapmanager"]);
+  });
+
+  it("returns only id, name and ping for each player", async () => {
+    stubServer({
+      "/info.json": INFO_JSON,
+      "/dynamic.json": DYNAMIC_JSON,
+      "/players.json": PLAYERS_JSON,
+    });
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+    const out = JSON.parse(result.content[0].text);
+
+    expect(out.players).toEqual([
+      { id: 1, name: "Player1", ping: 45 },
+      { id: 2, name: "Player2", ping: 60 },
+    ]);
+    expect(result.content[0].text).not.toContain("license:");
+    expect(out.players_truncated).toBe(false);
+  });
+
+  it("caps the player list at 100 and reports truncation", async () => {
+    const many = Array.from({ length: 150 }, (_, i) => ({ id: i, name: `P${i}`, ping: 1 }));
+    stubServer({
+      "/info.json": INFO_JSON,
+      "/dynamic.json": { ...DYNAMIC_JSON, clients: 150 },
+      "/players.json": many,
+    });
+
+    const out = JSON.parse(
+      (await queryServerHandler({ host: "127.0.0.1", port: 30120 })).content[0].text,
+    );
+
+    expect(out.players).toHaveLength(100);
+    expect(out.players_truncated).toBe(true);
+    expect(out.player_count).toBe(150);
+  });
+
+  it("falls back to dynamic hostname and player list length without vars or counts", async () => {
+    stubServer({
+      "/info.json": { ...INFO_JSON, vars: {} },
+      "/dynamic.json": { hostname: "Only Hostname" },
+      "/players.json": PLAYERS_JSON,
+    });
+
+    const out = JSON.parse(
+      (await queryServerHandler({ host: "127.0.0.1", port: 30120 })).content[0].text,
+    );
+
+    expect(out.name).toBe("Only Hostname");
+    expect(out.player_count).toBe(2);
+    expect(out.max_players).toBeUndefined();
+  });
+
+  it("still succeeds when /dynamic.json is not served", async () => {
+    stubServer({ "/info.json": INFO_JSON, "/players.json": PLAYERS_JSON });
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+    const out = JSON.parse(result.content[0].text);
+
+    expect(result.isError).toBeUndefined();
+    expect(out.name).toBe("Test Server");
+    expect(out.max_players).toBe(48);
+    expect(out.player_count).toBe(2);
   });
 });
 

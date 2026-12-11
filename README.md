@@ -25,7 +25,7 @@ Look up a FiveM or RedM native function by exact name, partial name, or hex hash
 
 ### cfx_queryServer
 
-Inspect a live FiveM server's public HTTP endpoints. Fetches `/info.json` and `/players.json` from the server. Times out after 5 seconds per endpoint.
+Inspect a live FiveM server's public HTTP endpoints. Fetches `/info.json`, `/dynamic.json` and `/players.json` from the server and returns the name, description, map, game type, player count and max players, resources, and the first 100 players (id, name, ping only). Times out after 5 seconds per endpoint.
 
 **Args**
 - `host` (string, required) - server IP or hostname (`127.0.0.1`, `play.example.com`). No URL scheme or port here.
