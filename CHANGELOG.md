@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- `cfx_getNative` matches names as written in Lua/JS/C# (`GetEntityCoords`) and in any case or underscore form, finds natives by Jenkins hash (`jhash`), and returns every exact match when a name exists as both a client and a server-side native (#24)
+
 ### Changed
 
 - Node.js 22 or later is now required (`engines.node >=22`); Node 20 reached end of life in April 2026. CI tests Node 22 and 24 (#19)

@@ -13,7 +13,7 @@ const inputSchema = {
     .string()
     .min(1)
     .describe(
-      "Native name (GET_ENTITY_COORDS), partial name (ENTITY_COORDS), or hex hash (0x3FEF770D40960D5A). Partial matches return up to 20 results.",
+      "Native name in any form (GET_ENTITY_COORDS, GetEntityCoords), partial name (EntityCoords), or hex hash (0x3FEF770D40960D5A, or the Jenkins hash 0x1647F1CB). Partial matches return up to 20 results; a name that exists as both a client and a server native returns both.",
     ),
   game: z
     .enum(GAMES)
