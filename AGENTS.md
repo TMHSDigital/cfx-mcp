@@ -21,6 +21,7 @@ CFX MCP is a stdio MCP server written in TypeScript (ESM, Node.js 22+). It gives
 ```bash
 npm ci
 npm run build   # tsc -> dist/
+npm run typecheck  # type-checks src and the tests
 npm test        # vitest run
 ```
 
@@ -41,7 +42,7 @@ Run a single test file with `npx vitest run src/tools/__tests__/input-validation
 
 ## CI/CD workflows
 
-- **`ci.yml`** (PRs and pushes to main): `npm ci`, build, and tests on Node 22 and 24.
+- **`ci.yml`** (PRs and pushes to main): `npm ci`, build, typecheck (tests included), and tests on Node 22 and 24.
 - **`validate.yml`** (PRs and pushes to main): checks that the required top-level files exist.
 - **`drift-check.yml`**: checks the repo against the TMHSDigital ecosystem standards.
 - **`release.yml`** (pushes to main): reads the version from `package.json`. If tag `v<version>` does not exist yet, it creates the tag (plus moving `v<major>` and `v<major>.<minor>` tags), creates a GitHub Release with generated notes, and then runs `publish.yml`. If the tag already exists, it does nothing.
