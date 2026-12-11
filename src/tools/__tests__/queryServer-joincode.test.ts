@@ -110,6 +110,47 @@ describe("cfx_queryServer by join code", () => {
     expect(result.content[0].text).toContain("No server on the Cfx.re server list");
   });
 
+  it("reports non-404 server-list failures", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "upstream" }, 500)));
+
+    const result = await queryServerHandler({ joinCode: "abc123" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("HTTP 500");
+    expect(result.content[0].text).toContain('join code "abc123"');
+  });
+
+  it("reports a server-list response without Data", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({})));
+
+    const result = await queryServerHandler({ joinCode: "abc123" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("returned no data");
+  });
+
+  it("returns an error when the server-list response is not JSON", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>bad gateway</html>")));
+
+    const result = await queryServerHandler({ joinCode: "abc123" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBeTruthy();
+  });
+
+  it("includes the network cause when the server-list request fails", async () => {
+    const cause = Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("fetch failed", { cause })),
+    );
+
+    const result = await queryServerHandler({ joinCode: "abc123" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("ENOTFOUND");
+  });
+
   it("rejects an invalid code without making a request", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

@@ -281,6 +281,34 @@ describe("cfx_queryServer edge cases", () => {
     expect(result.content[0].text).toContain("HTTP 403");
   });
 
+  it("preserves the timeout message from /info.json", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("Request to /info.json timed out after 5 seconds.")),
+    );
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("timed out");
+    expect(result.content[0].text).not.toContain("Could not reach");
+  });
+
+  it("preserves the oversize-response message from /info.json", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response("", { headers: { "content-length": String(5 * 1024 * 1024 + 1) } }),
+      ),
+    );
+
+    const result = await queryServerHandler({ host: "127.0.0.1", port: 30120 });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("larger than");
+    expect(result.content[0].text).not.toContain("Could not reach");
+  });
+
   it("queries the given port", async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response("down", { status: 503 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -409,6 +437,15 @@ describe("handler edge cases (#27)", () => {
       expect(result.content[0].text).not.toContain("GET_ENTITY_COORDS");
     },
   );
+
+  it("names rdr3 when no native matches", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({})));
+
+    const result = await getNativeHandler({ query: "NOT_A_REAL_NATIVE", game: "rdr3" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("No rdr3 native");
+  });
 
   it("shares one download between concurrent cold-cache calls", async () => {
     let release: () => void = () => {};
