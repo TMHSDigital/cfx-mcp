@@ -255,10 +255,20 @@ function summarizePlayer(player: unknown): { id?: unknown; name?: unknown; ping?
 }
 
 export function register(server: McpServer): void {
-  server.tool(
+  server.registerTool(
     "cfx_queryServer",
-    "Inspect a live FiveM server by host and port (its public /info.json, /dynamic.json and /players.json) or by cfx.re join code (via the public Cfx.re server list). Returns server name, description, map, game type, player count and max players, a player list (id, name, ping; first 100), resources, and build info. No API key required. Times out after 5 seconds per endpoint (10 seconds for the server list).",
-    inputSchema,
+    {
+      title: "Inspect a live FiveM server",
+      description:
+        "Inspect a live FiveM server by host and port (its public /info.json, /dynamic.json and /players.json) or by cfx.re join code (via the public Cfx.re server list). Returns server name, description, map, game type, player count and max players, a player list (id, name, ping; first 100), resources, and build info. No API key required. Times out after 5 seconds per endpoint (10 seconds for the server list).",
+      inputSchema,
+      // Read-only lookups against outside services; safe to repeat.
+      annotations: {
+        readOnlyHint: true,
+        openWorldHint: true,
+        idempotentHint: true,
+      },
+    },
     queryServerHandler,
   );
 }

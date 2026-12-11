@@ -1,0 +1,21 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+
+import { VERSION } from "./version.js";
+import { register as registerGetNative } from "./tools/getNative.js";
+import { register as registerQueryServer } from "./tools/queryServer.js";
+import { register as registerSearchReleases } from "./tools/searchReleases.js";
+
+// Builds the server with every tool registered, without connecting a
+// transport, so tests can attach an in-memory client.
+export function createServer(): McpServer {
+  const server = new McpServer({
+    name: "cfx-mcp",
+    version: VERSION,
+  });
+
+  registerGetNative(server);
+  registerQueryServer(server);
+  registerSearchReleases(server);
+
+  return server;
+}

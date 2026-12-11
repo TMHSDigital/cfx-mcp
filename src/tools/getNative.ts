@@ -64,10 +64,20 @@ export const getNativeHandler = toolHandler(
 );
 
 export function register(server: McpServer): void {
-  server.tool(
+  server.registerTool(
     "cfx_getNative",
-    "Look up a FiveM (GTA V) or RedM (RDR3) native function by exact name, partial name, or hex hash; set game to rdr3 for RedM. CitizenFX natives (events, server-side, player identifiers) are always included. Returns parameters, return type, description, and examples. The native databases are cached in memory for an hour. No API key required.",
-    inputSchema,
+    {
+      title: "Look up a FiveM/RedM native",
+      description:
+        "Look up a FiveM (GTA V) or RedM (RDR3) native function by exact name, partial name, or hex hash; set game to rdr3 for RedM. CitizenFX natives (events, server-side, player identifiers) are always included. Returns parameters, return type, description, and examples. The native databases are cached in memory for an hour. No API key required.",
+      inputSchema,
+      // Read-only lookups against outside services; safe to repeat.
+      annotations: {
+        readOnlyHint: true,
+        openWorldHint: true,
+        idempotentHint: true,
+      },
+    },
     getNativeHandler,
   );
 }

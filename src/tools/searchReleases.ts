@@ -39,7 +39,13 @@ const inputSchema = {
     .describe(
       "Search terms for cfx.re community releases (e.g. 'vehicle spawn menu', 'esx banking', 'vrp framework').",
     ),
-  limit: z.number().int().min(1).max(20).default(10),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(20)
+    .default(10)
+    .describe("Maximum number of releases to return (1-20, default 10)."),
 };
 
 async function searchReleases({
@@ -103,10 +109,20 @@ async function searchReleases({
 export const searchReleasesHandler = toolHandler(searchReleases);
 
 export function register(server: McpServer): void {
-  server.tool(
+  server.registerTool(
     "cfx_searchReleases",
-    "Search the cfx.re community releases forum via the Discourse search API. Returns matching topic titles, authors, dates, reply counts, and links. No API key required.",
-    inputSchema,
+    {
+      title: "Search cfx.re releases",
+      description:
+        "Search the cfx.re community releases forum via the Discourse search API. Returns matching topic titles, authors, dates, reply counts, and links. No API key required.",
+      inputSchema,
+      // Read-only lookups against outside services; safe to repeat.
+      annotations: {
+        readOnlyHint: true,
+        openWorldHint: true,
+        idempotentHint: true,
+      },
+    },
     searchReleasesHandler,
   );
 }
