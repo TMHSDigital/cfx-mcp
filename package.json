@@ -20,7 +20,8 @@
     "test:watch": "vitest",
     "prepublishOnly": "npm run build",
     "typecheck": "tsc -p tsconfig.test.json",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
