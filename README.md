@@ -16,7 +16,7 @@ Look up a FiveM (GTA V) or RedM (RDR3) native function by exact name, partial na
 Sources: GTA V natives and CFX natives from `runtime.fivem.net/doc` (`natives.json`, `natives_cfx.json`); RDR3 natives from the community [`alloc8or/rdr3-nativedb-data`](https://github.com/alloc8or/rdr3-nativedb-data) database. Each game's database (about 3 MB) is downloaded on first use and cached in memory for one hour.
 
 **Args**
-- `query` (string, required) - native name (`GET_ENTITY_COORDS`), partial name (`ENTITY_COORDS`), or hex hash (`0x3FEF770D40960D5A`). Partial matches return up to 20 results.
+- `query` (string, required) - native name in any form (`GET_ENTITY_COORDS`, `GetEntityCoords` as written in Lua/JS/C#), partial name (`EntityCoords`), or hex hash (`0x3FEF770D40960D5A`, or the Jenkins hash `0x1647F1CB`). Partial matches return up to 20 results. A name that exists as both a client and a server-side native (for example `GET_ENTITY_COORDS`) returns both.
 - `game` (string, optional, default `gta5`) - `gta5` for FiveM or `rdr3` for RedM.
 
 **Example**

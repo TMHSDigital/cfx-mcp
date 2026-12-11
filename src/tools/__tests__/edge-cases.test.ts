@@ -63,6 +63,67 @@ describe("lookupNative edge cases", () => {
   });
 });
 
+describe("lookupNative name forms (#24)", () => {
+  const DB: NativesDb = {
+    ENTITY: {
+      "0x3FEF770D40960D5A": { name: "GET_ENTITY_COORDS", jhash: "0x1647F1CB" },
+      "0x06843DA7060A026B": { name: "SET_ENTITY_COORDS" },
+    },
+    CFX: { "0xFF7F66AB": { name: "GET_PLAYER_IDENTIFIER" } },
+  };
+
+  it.each(["GetEntityCoords", "getEntityCoords", "get_entity_coords", "GETENTITYCOORDS"])(
+    "matches %s exactly",
+    (query) => {
+      expect(lookupNative(DB, query)).toMatchObject({ name: "GET_ENTITY_COORDS" });
+    },
+  );
+
+  it("matches PascalCase CFX natives", () => {
+    expect(lookupNative(DB, "GetPlayerIdentifier")).toMatchObject({
+      name: "GET_PLAYER_IDENTIFIER",
+      hash: "0xFF7F66AB",
+    });
+  });
+
+  it("matches PascalCase partial names", () => {
+    const result = lookupNative(DB, "EntityCoords");
+    expect(Array.isArray(result)).toBe(true);
+    expect((result as { name: string }[]).map((r) => r.name)).toEqual([
+      "GET_ENTITY_COORDS",
+      "SET_ENTITY_COORDS",
+    ]);
+  });
+
+  it("prefers the exact underscore form when two names normalize the same", () => {
+    const db: NativesDb = {
+      A: { "0x01": { name: "_GET_THING" } },
+      B: { "0x02": { name: "GET_THING" } },
+    };
+    expect(lookupNative(db, "GET_THING")).toMatchObject({ hash: "0x02" });
+  });
+
+  it("returns every exact match when a name exists as client and server native", () => {
+    const db: NativesDb = {
+      ENTITY: { "0x3FEF770D40960D5A": { name: "GET_ENTITY_COORDS" } },
+      CFX: { "0x1647F1CB": { name: "GET_ENTITY_COORDS", apiset: "server" } },
+    };
+    const result = lookupNative(db, "GetEntityCoords");
+    expect(Array.isArray(result)).toBe(true);
+    expect((result as { hash: string }[]).map((r) => r.hash)).toEqual([
+      "0x3FEF770D40960D5A",
+      "0x1647F1CB",
+    ]);
+  });
+
+  it("finds a native by its Jenkins hash (jhash) and returns its native hash", () => {
+    expect(lookupNative(DB, "0x1647f1cb")).toMatchObject({
+      name: "GET_ENTITY_COORDS",
+      hash: "0x3FEF770D40960D5A",
+    });
+  });
+});
+
 // ---- isValidHost ----
 
 describe("isValidHost edge cases", () => {

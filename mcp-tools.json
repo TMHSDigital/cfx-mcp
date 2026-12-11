@@ -3,7 +3,7 @@
     "name": "cfx_getNative",
     "description": "Look up a FiveM (GTA V) or RedM (RDR3) native function by exact name, partial name, or hex hash; set game to rdr3 for RedM. CitizenFX natives (events, server-side, player identifiers) are always included. Returns parameters, return type, description, and examples. The native databases are cached in memory for an hour. No API key required.",
     "args": {
-      "query": "string - native name, partial name, or hex hash (e.g. GET_ENTITY_COORDS or 0x3FEF770D40960D5A)",
+      "query": "string - native name in any form, partial name, or hex/Jenkins hash (e.g. GET_ENTITY_COORDS, GetEntityCoords, 0x3FEF770D40960D5A)",
       "game": "string (optional, default gta5) - gta5 (FiveM) or rdr3 (RedM)"
     }
   },

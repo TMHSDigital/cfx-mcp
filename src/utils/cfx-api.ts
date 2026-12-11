@@ -159,6 +159,13 @@ export async function fetchNativesDb(game: Game = "gta5"): Promise<NativesDb> {
   return data;
 }
 
+// Native names are UPPER_SNAKE_CASE in the databases, but Lua, JS and C#
+// call them in PascalCase (GetEntityCoords). Compare names with case and
+// underscores removed so every form matches.
+function normalizeName(name: string): string {
+  return name.toUpperCase().replace(/_/g, "");
+}
+
 export function lookupNative(
   db: NativesDb,
   query: string,
@@ -172,26 +179,42 @@ export function lookupNative(
       const entry = ns[upper];
       if (entry) return { ...entry, hash: upper };
     }
+    // Fall back to the Jenkins (joaat) hash some tools and older docs use.
+    for (const ns of Object.values(db)) {
+      for (const [hash, entry] of Object.entries(ns)) {
+        if (entry.jhash?.toUpperCase() === upper.toUpperCase()) {
+          return { ...entry, hash };
+        }
+      }
+    }
     return null;
   }
 
   const qUpper = q.toUpperCase();
+  const qNorm = normalizeName(q);
+  const entries = Object.values(db).flatMap((ns) => Object.entries(ns));
 
-  // Exact name match first
-  for (const ns of Object.values(db)) {
-    for (const [hash, entry] of Object.entries(ns)) {
-      if (entry.name?.toUpperCase() === qUpper) return { ...entry, hash };
-    }
+  // Exact name match first: as written, then ignoring case and underscores.
+  // A name can exist more than once (e.g. GET_ENTITY_COORDS as a client
+  // game native and as a server-side CFX native); return all of them then.
+  const exactPasses: Array<(name: string) => boolean> = [
+    (name) => name.toUpperCase() === qUpper,
+    (name) => normalizeName(name) === qNorm,
+  ];
+  for (const isMatch of exactPasses) {
+    const exact = entries
+      .filter(([, entry]) => entry.name !== undefined && isMatch(entry.name))
+      .map(([hash, entry]) => ({ ...entry, hash }));
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) return exact;
   }
 
   // Partial name search - cap at 20 results
   const matches: NativeEntry[] = [];
-  for (const ns of Object.values(db)) {
-    for (const [hash, entry] of Object.entries(ns)) {
-      if (entry.name?.toUpperCase().includes(qUpper)) {
-        matches.push({ ...entry, hash });
-        if (matches.length >= 20) return matches;
-      }
+  for (const [hash, entry] of entries) {
+    if (entry.name && normalizeName(entry.name).includes(qNorm)) {
+      matches.push({ ...entry, hash });
+      if (matches.length >= 20) return matches;
     }
   }
   return matches.length > 0 ? matches : null;
