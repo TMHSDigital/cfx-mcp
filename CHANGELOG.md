@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Importing the package no longer starts a server: `package.json` drops the `main` entry that pointed at the stdio executable and exposes only `./package.json`; the `cfx-mcp` bin still launches the server (#65)
 - Handler edge cases: invalid `/players.json` or `/dynamic.json` no longer fails a server query, a non-object `/info.json` gives a clear error, whitespace-only native queries no longer return arbitrary natives, concurrent first calls share one native download, and `cfx_searchReleases` now resolves the release author (it was always "unknown") (#27)
 - Outbound requests can no longer hang a tool call: deadlines now cover reading the response body, `cfx_getNative` and `cfx_searchReleases` got timeouts (30 s and 10 s), and response sizes are capped (#18)
 - `cfx_getNative` now finds CitizenFX natives (events, server-side, player identifiers): they are in `natives_cfx.json`, which was never loaded. RedM natives are available with the new `game: "rdr3"` argument (from alloc8or's RDR3 native database); before, only GTA V natives were searched despite the RedM claim (#17)
