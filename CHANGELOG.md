@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Node.js 22 or later is now required (`engines.node >=22`); Node 20 reached end of life in April 2026. CI tests Node 22 and 24 (#19)
+
 ### Fixed
 
 - Outbound requests can no longer hang a tool call: deadlines now cover reading the response body, `cfx_getNative` and `cfx_searchReleases` got timeouts (30 s and 10 s), and response sizes are capped (#18)
