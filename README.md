@@ -105,6 +105,27 @@ From source (use the absolute path to your clone):
 }
 ```
 
+## Behind a proxy
+
+Node's built-in `fetch` ignores `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` unless proxy support is switched on with `NODE_USE_ENV_PROXY=1` (Node 24, and Node 22.21 or later). Without it, every tool fails with `fetch failed` on networks that only allow traffic through a proxy. Set both in the MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "cfx-mcp": {
+      "command": "cfx-mcp",
+      "env": {
+        "NODE_USE_ENV_PROXY": "1",
+        "HTTPS_PROXY": "http://proxy.example:8080",
+        "NO_PROXY": "localhost,127.0.0.1"
+      }
+    }
+  }
+}
+```
+
+Keep local servers in `NO_PROXY` so `cfx_queryServer` can still reach them directly.
+
 ## Troubleshooting
 
 Set `CFX_MCP_DEBUG=1` to log one line per tool call (tool, arguments, duration, result or error) to stderr, which MCP clients keep as the server log:
