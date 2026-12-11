@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Upgraded `zod` from 3.x to 4.x (clears the last `npm audit` advisory) (#30)
 - Node.js 22 or later is now required (`engines.node >=22`); Node 20 reached end of life in April 2026. CI tests Node 22 and 24 (#19)
 
 ### Fixed
