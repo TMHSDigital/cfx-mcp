@@ -12,33 +12,20 @@ jobs:
   label:
     name: Auto-label by path
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Fork PRs get a read-only token, so labelling would fail; skip them.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
-
-      - uses: actions/checkout@v4
-
-      - name: Get changed files
-        id: changed
-        run: |
-          FILES=$(gh pr diff ${{ github.event.pull_request.number }} --name-only)
-          echo "files<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$FILES" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+      - name: Apply labels
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Apply labels
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
+          FILES=$(gh pr diff "$PR" --name-only)
           LABELS=""
 
-          if echo "$FILES" | grep -q "^skills/"; then
-            LABELS="$LABELS skills"
-          fi
-
-          if echo "$FILES" | grep -q "^rules/"; then
-            LABELS="$LABELS rules"
-          fi
-
-          if echo "$FILES" | grep -q "^docs/"; then
+          if echo "$FILES" | grep -qE "^(docs/|README\.md|CONTRIBUTING\.md|AGENTS\.md)"; then
             LABELS="$LABELS documentation"
           fi
 
@@ -46,15 +33,15 @@ jobs:
             LABELS="$LABELS ci"
           fi
 
-          if [ -n "$LABELS" ]; then
-            for label in $LABELS; do
-              gh label create "$label" --force --color "ededed" 2>/dev/null || true
-              gh pr edit ${{ github.event.pull_request.number }} --add-label "$label"
-            done
-            echo "Applied labels:$LABELS"
-          else
-            echo "No labels to apply"
+          if echo "$FILES" | grep -q "/__tests__/"; then
+            LABELS="$LABELS testing"
           fi
-        env:
-          FILES: ${{ steps.changed.outputs.files }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+          if echo "$FILES" | grep -qE "^package(-lock)?\.json$"; then
+            LABELS="$LABELS dependencies"
+          fi
+
+          for label in $LABELS; do
+            gh pr edit "$PR" --add-label "$label"
+          done
+          echo "Applied labels:${LABELS:- none}"
