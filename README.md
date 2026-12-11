@@ -105,6 +105,14 @@ From source (use the absolute path to your clone):
 }
 ```
 
+## Troubleshooting
+
+Set `CFX_MCP_DEBUG=1` to log one line per tool call (tool, arguments, duration, result or error) to stderr, which MCP clients keep as the server log:
+
+```json
+{ "mcpServers": { "cfx-mcp": { "command": "cfx-mcp", "env": { "CFX_MCP_DEBUG": "1" } } } }
+```
+
 ## Notes
 
 - All three tools are read-only. No credentials or API keys are required.

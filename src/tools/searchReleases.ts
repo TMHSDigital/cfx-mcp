@@ -106,7 +106,7 @@ async function searchReleases({
   return textResult(topics);
 }
 
-export const searchReleasesHandler = toolHandler(searchReleases);
+export const searchReleasesHandler = toolHandler(searchReleases, "cfx_searchReleases");
 
 export function register(server: McpServer): void {
   server.registerTool(

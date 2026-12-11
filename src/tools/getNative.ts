@@ -61,6 +61,7 @@ export const getNativeHandler = toolHandler(
 
     return textResult(result);
   },
+  "cfx_getNative",
 );
 
 export function register(server: McpServer): void {

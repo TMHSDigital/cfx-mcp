@@ -71,7 +71,7 @@ async function queryServer({
   return queryByHost(host as string, port);
 }
 
-export const queryServerHandler = toolHandler(queryServer);
+export const queryServerHandler = toolHandler(queryServer, "cfx_queryServer");
 
 async function queryByHost(host: string, port: number): Promise<ToolResult> {
   if (!isValidHost(host)) {
