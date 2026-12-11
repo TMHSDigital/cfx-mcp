@@ -5,6 +5,9 @@ import {
   errorResponse,
   fetchLimited,
   parseJson,
+  textResult,
+  toolHandler,
+  type ToolResult,
 } from "../utils/cfx-api.js";
 
 const FETCH_TIMEOUT_MS = 5_000;
@@ -41,11 +44,6 @@ const inputSchema = {
     ),
 };
 
-type ToolResult = {
-  content: Array<{ type: "text"; text: string }>;
-  isError?: true;
-};
-
 // The timeout covers the whole request, body included.
 function fetchEndpoint(url: string) {
   return fetchLimited(url, {
@@ -54,7 +52,7 @@ function fetchEndpoint(url: string) {
   });
 }
 
-export async function queryServerHandler({
+async function queryServer({
   host,
   port = 30120,
   joinCode,
@@ -71,6 +69,8 @@ export async function queryServerHandler({
   if (joinCode !== undefined) return queryByJoinCode(joinCode);
   return queryByHost(host as string, port);
 }
+
+export const queryServerHandler = toolHandler(queryServer);
 
 async function queryByHost(host: string, port: number): Promise<ToolResult> {
   if (!isValidHost(host)) {
@@ -231,10 +231,6 @@ function tryParseJson(body: Parameters<typeof parseJson>[0]): unknown {
   }
 }
 
-function textResult(value: unknown): ToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
-}
-
 const MAX_PLAYERS_LISTED = 100;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -263,12 +259,6 @@ export function register(server: McpServer): void {
     "cfx_queryServer",
     "Inspect a live FiveM server by host and port (its public /info.json, /dynamic.json and /players.json) or by cfx.re join code (via the public Cfx.re server list). Returns server name, description, map, game type, player count and max players, a player list (id, name, ping; first 100), resources, and build info. No API key required. Times out after 5 seconds per endpoint (10 seconds for the server list).",
     inputSchema,
-    async (args) => {
-      try {
-        return await queryServerHandler(args);
-      } catch (error) {
-        return errorResponse(error);
-      }
-    },
+    queryServerHandler,
   );
 }

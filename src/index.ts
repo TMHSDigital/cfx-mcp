@@ -3,13 +3,14 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
+import { VERSION } from "./version.js";
 import { register as registerGetNative } from "./tools/getNative.js";
 import { register as registerQueryServer } from "./tools/queryServer.js";
 import { register as registerSearchReleases } from "./tools/searchReleases.js";
 
 const server = new McpServer({
   name: "cfx-mcp",
-  version: "0.1.0",
+  version: VERSION,
 });
 
 registerGetNative(server);
