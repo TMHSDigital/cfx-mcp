@@ -16,6 +16,7 @@ jobs:
   tag-and-release:
     name: Tag and release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
     outputs:
       created: ${{ steps.check.outputs.skip == 'false' }}
@@ -45,22 +46,18 @@ jobs:
             echo "Tag v$version does not exist, proceeding"
           fi
 
-      - name: Create and push tags
+      # Only the exact version tag: moving v<major>/v<major>.<minor> tags are
+      # a GitHub Actions convention and have no use for an npm package.
+      - name: Create and push tag
         if: steps.check.outputs.skip == 'false'
         run: |
           version="${{ steps.ver.outputs.version }}"
-          IFS='.' read -r major minor _patch <<< "$version"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git tag "v$version"
-          git tag -f "v$major"
-          git tag -f "v$major.$minor"
-
           git push origin "v$version"
-          git push origin "v$major" --force
-          git push origin "v$major.$minor" --force
 
       - name: Create GitHub Release
         if: steps.check.outputs.skip == 'false'

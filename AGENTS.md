@@ -48,7 +48,7 @@ Run a single test file with `npx vitest run src/tools/__tests__/input-validation
 - **`ci.yml`** (PRs and pushes to main): `npm ci`, lint, build, smoke test of the built server, typecheck (tests included), and tests on Ubuntu (Node 22 and 24) and Windows (Node 24).
 - **`validate.yml`** (PRs and pushes to main): checks that the required top-level files exist.
 - **`drift-check.yml`**: checks the repo against the TMHSDigital ecosystem standards.
-- **`release.yml`** (pushes to main): reads the version from `package.json`. If tag `v<version>` does not exist yet, it creates the tag (plus moving `v<major>` and `v<major>.<minor>` tags), creates a GitHub Release with generated notes, and then runs `publish.yml`. If the tag already exists, it does nothing.
+- **`release.yml`** (pushes to main): reads the version from `package.json`. If tag `v<version>` does not exist yet, it creates the tag, creates a GitHub Release with generated notes, and then runs `publish.yml`. If the tag already exists, it does nothing.
 - **`publish.yml`** (called by `release.yml`, or run by hand): builds, tests, and publishes to npm with provenance. Skips versions already on npm.
 - **`pages.yml`**: deploys `docs/` to GitHub Pages when `docs/` changes.
 - **`label-sync.yml`**, **`stale.yml`**: PR labels by path (skipped for fork PRs), and stale issue/PR handling.
