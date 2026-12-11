@@ -11,7 +11,7 @@
 - [x] `cfx_getNative` - native lookup from runtime.fivem.net/doc/natives.json
 - [x] `cfx_queryServer` - live FiveM server inspector via public endpoints
 - [x] `cfx_searchReleases` - cfx.re releases search via Discourse API
-- [x] TypeScript + MCP SDK 1.12.1 + Zod
+- [x] TypeScript + MCP SDK + Zod
 - [x] Vitest test suite wired into CI
 
 ### v0.2.0 -- Extended Read Surface

@@ -73,13 +73,26 @@ npm run build
 node dist/index.js
 ```
 
-Add to your MCP client config (Claude Desktop, Cursor, etc.):
+Add to your MCP client config (Claude Desktop, Cursor, etc.). Global install:
 
 ```json
 {
   "mcpServers": {
     "cfx-mcp": {
       "command": "cfx-mcp"
+    }
+  }
+}
+```
+
+From source (use the absolute path to your clone):
+
+```json
+{
+  "mcpServers": {
+    "cfx-mcp": {
+      "command": "node",
+      "args": ["/path/to/cfx-mcp/dist/index.js"]
     }
   }
 }
