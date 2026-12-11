@@ -25,15 +25,20 @@ Look up a FiveM or RedM native function by exact name, partial name, or hex hash
 
 ### cfx_queryServer
 
-Inspect a live FiveM server's public HTTP endpoints. Fetches `/info.json` and `/players.json` from the server. Times out after 5 seconds per endpoint.
+Inspect a live FiveM server by host or Cfx.re join code. Supply exactly one of `host` or `joinCode`. The tool resolves join codes through the Cfx.re server list, then fetches `/info.json` and `/players.json` from the server. Each request has a 5-second timeout.
 
 **Args**
-- `host` (string, required) - server IP or hostname (`127.0.0.1`, `play.example.com`). No URL scheme or port here.
-- `port` (number, optional, default `30120`) - server port.
+- `host` (string, optional) - plain server IP or hostname (`127.0.0.1`, `play.example.com`).
+- `port` (number, optional, default `30120`) - server port for a direct `host` query.
+- `joinCode` (string, optional) - six-character alphanumeric code (`abc123`) or join URL (`cfx.re/join/abc123` or `https://cfx.re/join/abc123`). Uppercase letters in the code are converted to lowercase. The server list supplies the port.
 
-**Example**
+**Examples**
 ```json
 { "host": "play.example.com", "port": 30120 }
+```
+
+```json
+{ "joinCode": "https://cfx.re/join/abc123" }
 ```
 
 ---
@@ -83,7 +88,7 @@ Add to your MCP client config (Claude Desktop, Cursor, etc.):
 ## Notes
 
 - All three tools are read-only. No credentials or API keys are required.
-- `cfx_queryServer` validates the `host` parameter to prevent arbitrary URL access. Supply a plain IP or hostname only.
+- `cfx_queryServer` validates direct hosts and resolved host and port values before contacting the server. It validates join codes before sending them to the fixed Cfx.re lookup endpoint over HTTPS.
 - The native database is cached per process. Restart the server to force a refresh.
 
 ## Contributing
