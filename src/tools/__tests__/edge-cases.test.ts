@@ -4,9 +4,12 @@ import {
   isValidHost,
   clearCache,
   fetchNativesDb,
+  searchNatives,
+  nativeSignature,
   NATIVE_SOURCES,
   type NativesDb,
 } from "../../utils/cfx-api.js";
+import { getNativeHandler } from "../getNative.js";
 import { queryServerHandler } from "../queryServer.js";
 import { searchReleasesHandler } from "../searchReleases.js";
 
@@ -121,6 +124,81 @@ describe("lookupNative name forms (#24)", () => {
       name: "GET_ENTITY_COORDS",
       hash: "0x3FEF770D40960D5A",
     });
+  });
+});
+
+describe("compact partial results (#25)", () => {
+  const many: NativesDb = { TEST: {} };
+  for (let i = 0; i < 25; i++) {
+    many.TEST[`0x${(i + 1).toString(16).padStart(16, "0").toUpperCase()}`] = {
+      name: `TEST_NATIVE_${i}`,
+      params: [{ name: "entity", type: "Entity" }],
+      results: "BOOL",
+      description: "long description ".repeat(50),
+      examples: [{ lang: "lua", code: "print('x')" }],
+    };
+  }
+
+  it("searchNatives reports the total match count beyond the limit", () => {
+    const search = searchNatives(many, "TestNative");
+    expect(search.match).toBe("partial");
+    expect(search.results).toHaveLength(20);
+    expect(search.total).toBe(25);
+    expect(search.results[0].ns).toBe("TEST");
+  });
+
+  it("nativeSignature formats return type, name and params", () => {
+    expect(
+      nativeSignature({
+        name: "GET_ENTITY_COORDS",
+        results: "Vector3",
+        params: [
+          { name: "entity", type: "Entity" },
+          { name: "alive", type: "BOOL" },
+        ],
+      }),
+    ).toBe("Vector3 GET_ENTITY_COORDS(Entity entity, BOOL alive)");
+    expect(nativeSignature({ name: "X", return_type: "int" })).toBe("int X()");
+  });
+
+  it("cfx_getNative returns a compact list for partial matches", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === NATIVE_SOURCES.cfx ? jsonResponse({ CFX: {} }) : jsonResponse(many),
+      ),
+    );
+
+    const result = await getNativeHandler({ query: "TEST_NATIVE" });
+    const out = JSON.parse(result.content[0].text);
+
+    expect(out.match).toBe("partial");
+    expect(out.total_matches).toBe(25);
+    expect(out.shown).toBe(20);
+    expect(out.results[0]).toEqual({
+      name: "TEST_NATIVE_0",
+      hash: "0x0000000000000001",
+      namespace: "TEST",
+      signature: "BOOL TEST_NATIVE_0(Entity entity)",
+    });
+    expect(result.content[0].text).not.toContain("long description");
+  });
+
+  it("cfx_getNative still returns full details for an exact match", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === NATIVE_SOURCES.cfx ? jsonResponse({ CFX: {} }) : jsonResponse(many),
+      ),
+    );
+
+    const out = JSON.parse(
+      (await getNativeHandler({ query: "TEST_NATIVE_3" })).content[0].text,
+    );
+
+    expect(out.name).toBe("TEST_NATIVE_3");
+    expect(out.description).toContain("long description");
+    expect(out.examples).toHaveLength(1);
   });
 });
 

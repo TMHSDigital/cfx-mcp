@@ -113,6 +113,7 @@ export const NativeParamSchema = z.object({
 
 export const NativeEntrySchema = z.object({
   name: z.string().optional(),
+  ns: z.string().optional(),
   apiset: z.string().optional(),
   hash: z.string().optional(),
   jhash: z.string().optional(),
@@ -166,33 +167,44 @@ function normalizeName(name: string): string {
   return name.toUpperCase().replace(/_/g, "");
 }
 
-export function lookupNative(
+export interface NativeSearch {
+  match: "exact" | "partial" | "none";
+  results: NativeEntry[];
+  // For partial matches: how many natives matched before the limit.
+  total: number;
+}
+
+// Every entry carries its hash and namespace.
+export function searchNatives(
   db: NativesDb,
   query: string,
-): NativeEntry | NativeEntry[] | null {
+  limit = 20,
+): NativeSearch {
   const q = query.trim();
-  const isHash = /^0x[0-9A-Fa-f]{8,16}$/.test(q);
+  const entries = Object.entries(db).flatMap(([ns, natives]) =>
+    Object.entries(natives).map(
+      ([hash, entry]) => ({ ...entry, hash, ns: (entry as { ns?: string }).ns ?? ns }) as NativeEntry,
+    ),
+  );
+  const exact = (results: NativeEntry[]): NativeSearch => ({
+    match: "exact",
+    results,
+    total: results.length,
+  });
+  const none: NativeSearch = { match: "none", results: [], total: 0 };
 
-  if (isHash) {
-    const upper = "0x" + q.slice(2).toUpperCase();
-    for (const ns of Object.values(db)) {
-      const entry = ns[upper];
-      if (entry) return { ...entry, hash: upper };
-    }
+  if (/^0x[0-9A-Fa-f]{8,16}$/.test(q)) {
+    const upper = ("0x" + q.slice(2).toUpperCase()) as string;
+    const byHash = entries.filter((e) => e.hash === upper);
+    if (byHash.length > 0) return exact(byHash.slice(0, 1));
     // Fall back to the Jenkins (joaat) hash some tools and older docs use.
-    for (const ns of Object.values(db)) {
-      for (const [hash, entry] of Object.entries(ns)) {
-        if (entry.jhash?.toUpperCase() === upper.toUpperCase()) {
-          return { ...entry, hash };
-        }
-      }
-    }
-    return null;
+    const byJhash = entries.filter((e) => e.jhash?.toUpperCase() === upper.toUpperCase());
+    return byJhash.length > 0 ? exact(byJhash.slice(0, 1)) : none;
   }
 
   const qUpper = q.toUpperCase();
   const qNorm = normalizeName(q);
-  const entries = Object.values(db).flatMap((ns) => Object.entries(ns));
+  if (qNorm === "") return none;
 
   // Exact name match first: as written, then ignoring case and underscores.
   // A name can exist more than once (e.g. GET_ENTITY_COORDS as a client
@@ -202,22 +214,34 @@ export function lookupNative(
     (name) => normalizeName(name) === qNorm,
   ];
   for (const isMatch of exactPasses) {
-    const exact = entries
-      .filter(([, entry]) => entry.name !== undefined && isMatch(entry.name))
-      .map(([hash, entry]) => ({ ...entry, hash }));
-    if (exact.length === 1) return exact[0];
-    if (exact.length > 1) return exact;
+    const found = entries.filter((e) => e.name !== undefined && isMatch(e.name));
+    if (found.length > 0) return exact(found);
   }
 
-  // Partial name search - cap at 20 results
-  const matches: NativeEntry[] = [];
-  for (const [hash, entry] of entries) {
-    if (entry.name && normalizeName(entry.name).includes(qNorm)) {
-      matches.push({ ...entry, hash });
-      if (matches.length >= 20) return matches;
-    }
-  }
-  return matches.length > 0 ? matches : null;
+  const partial = entries.filter(
+    (e) => e.name !== undefined && normalizeName(e.name).includes(qNorm),
+  );
+  if (partial.length === 0) return none;
+  return { match: "partial", results: partial.slice(0, limit), total: partial.length };
+}
+
+// Single entry for one exact match, an array for several exact matches or
+// partial matches (up to 20), null for none.
+export function lookupNative(
+  db: NativesDb,
+  query: string,
+): NativeEntry | NativeEntry[] | null {
+  const { match, results } = searchNatives(db, query);
+  if (match === "none") return null;
+  if (match === "exact" && results.length === 1) return results[0];
+  return results;
+}
+
+// One-line C-style signature, e.g. "Vector3 GET_ENTITY_COORDS(Entity entity, BOOL alive)".
+export function nativeSignature(entry: NativeEntry): string {
+  const ret = entry.results ?? entry.return_type ?? "void";
+  const params = (entry.params ?? []).map((p) => `${p.type} ${p.name}`).join(", ");
+  return `${ret} ${entry.name ?? entry.hash}(${params})`;
 }
 
 // Only allow plain IP or hostname - no URL schemes, paths, or ports in the host field.
