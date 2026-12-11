@@ -417,14 +417,11 @@ describe("cfx_searchReleases", () => {
               created_at: "2022-01-01T00:00:00.000Z",
               reply_count: 500,
               tags: ["esx", "framework"],
-              posters: [
-                {
-                  description: "Original Poster",
-                  user: { username: "esx-dev" },
-                },
-              ],
+              category_id: 7,
             },
           ],
+          // Real search.json shape: authors come from the matching posts.
+          posts: [{ id: 1, topic_id: 1234, post_number: 1, username: "esx-dev" }],
         }),
       ),
     );
@@ -434,6 +431,7 @@ describe("cfx_searchReleases", () => {
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain("ESX Framework");
     expect(result.content[0].text).toContain("forum.cfx.re");
+    expect(JSON.parse(result.content[0].text)[0].author).toBe("esx-dev");
   });
 
   it("returns message when no results found", async () => {

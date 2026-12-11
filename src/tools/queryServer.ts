@@ -111,18 +111,26 @@ async function queryByHost(host: string, port: number): Promise<ToolResult> {
     );
   }
 
-  const info = parseJson(infoRes) as Record<string, unknown>;
+  const info = parseJson(infoRes);
+  if (!isRecord(info)) {
+    return errorResponse(
+      new Error(
+        `Server at ${host}:${port} returned an unexpected /info.json (not a JSON object).`,
+      ),
+    );
+  }
 
-  let players: unknown[] = [];
+  // The player list is best effort, like /dynamic.json below.
+  let players: unknown = [];
   if (playersSettled.status === "fulfilled" && playersSettled.value.ok) {
-    players = parseJson(playersSettled.value) as unknown[];
+    players = tryParseJson(playersSettled.value) ?? [];
   }
 
   // /dynamic.json carries hostname, map, game type and client counts.
   // Best effort: older or locked-down servers may not serve it.
   let dynamic: Record<string, unknown> = {};
   if (dynamicSettled.status === "fulfilled" && dynamicSettled.value.ok) {
-    const parsed = parseJson(dynamicSettled.value);
+    const parsed = tryParseJson(dynamicSettled.value);
     if (isRecord(parsed)) dynamic = parsed;
   }
 
@@ -213,6 +221,14 @@ function summarizeServer(
     resources: info.resources,
     vars,
   };
+}
+
+function tryParseJson(body: Parameters<typeof parseJson>[0]): unknown {
+  try {
+    return parseJson(body);
+  } catch {
+    return undefined;
+  }
 }
 
 function textResult(value: unknown): ToolResult {

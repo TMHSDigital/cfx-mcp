@@ -12,6 +12,7 @@ import {
 const inputSchema = {
   query: z
     .string()
+    .trim()
     .min(1)
     .describe(
       "Native name in any form (GET_ENTITY_COORDS, GetEntityCoords), partial name (EntityCoords), or hex hash (0x3FEF770D40960D5A, or the Jenkins hash 0x1647F1CB). Partial matches return a compact list (name, hash, namespace, signature) of up to 20 with the total match count; a name that exists as both a client and a server native returns both.",
