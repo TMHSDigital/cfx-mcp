@@ -3,6 +3,10 @@ name: Publish to npm
 # Called by release.yml after it creates a new tag. A release created with
 # GITHUB_TOKEN does not trigger other workflows, so this cannot listen for
 # the `release` event. Can also be run by hand from the Actions tab.
+#
+# npm trusted publishing checks the name of the workflow that started the
+# run: release.yml when called from there, publish.yml when run by hand.
+# Register both as trusted publishers on npmjs.com.
 on:
   workflow_call:
   workflow_dispatch:
@@ -19,14 +23,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # No registry-url: setup-node would then write an .npmrc that expects
+      # an npm token. Publishing uses npm trusted publishing (OIDC) instead,
+      # so no npm token or secret is involved.
       - uses: actions/setup-node@v6
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
+          node-version: 22 # trusted publishing needs Node 22.14.0+
           cache: npm
 
-      # npm 11.5+ supports trusted publishing (OIDC) and provenance.
-      - run: npm install -g npm@11
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
+      - run: npm --version
 
       - name: Skip if this version is already on npm
         id: check
@@ -47,8 +54,6 @@ jobs:
       - if: steps.check.outputs.skip == 'false'
         run: npm test
       - if: steps.check.outputs.skip == 'false'
+        # Authenticates with the job's OIDC token (id-token: write above);
+        # npm must list this repository as a trusted publisher of the package.
         run: npm publish --provenance --access public
-        env:
-          # Optional: with npm trusted publishing configured for this
-          # package, no token is needed.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
