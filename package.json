@@ -1,6 +1,6 @@
 {
   "name": "@tmhsdigital/cfx-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server providing agent-callable tools for CFX/FiveM resource development, server management, and community platform integration.",
   "type": "module",
   "exports": {

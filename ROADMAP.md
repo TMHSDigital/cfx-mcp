@@ -2,7 +2,7 @@
 
 # Roadmap
 
-**Current:** v0.1.0
+**Current:** v0.2.0
 
 ## CFX MCP
 

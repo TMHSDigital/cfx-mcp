@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+### Security
+
+- Hardened how `cfx_queryServer` handles responses from the servers it queries. Upgrading is recommended for all users of 0.1.x.
+
 ### Added
 
 - `cfx_queryServer` accepts a cfx.re join code or link (`joinCode`) as an alternative to `host`/`port`, resolved through the public Cfx.re server list; connect endpoints are not returned (#26)
@@ -15,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 
 - Upgraded `zod` from 3.x to 4.x (clears the last `npm audit` advisory) (#30)
+- The release workflow now publishes to npm when it creates a release; before, the npm publish never ran (#15)
 - Node.js 22 or later is now required (`engines.node >=22`); Node 20 reached end of life in April 2026. CI tests Node 22 and 24 (#19)
 
 ### Fixed
