@@ -1,6 +1,6 @@
 # CFX MCP
 
-**Read-only MCP server for CFX/FiveM development. Three tools, no API key required.**
+**Read-only MCP server for CFX/FiveM development. No API key required.**
 
 ![License: CC-BY-NC-ND-4.0](https://img.shields.io/badge/license-CC--BY--NC--ND--4.0-green)
 ![Version](https://img.shields.io/badge/version-0.2.0-blue)
@@ -22,6 +22,26 @@ Sources: GTA V natives and CFX natives from `runtime.fivem.net/doc` (`natives.js
 **Example**
 ```json
 { "query": "GET_ENTITY_COORDS" }
+```
+
+---
+
+### cfx_searchNatives
+
+Find natives by what they do when you don't know the name. Every keyword must appear in the native's name, description or parameters. Results are ranked with name matches first and documented natives ahead of undocumented ones. Uses the same cached databases as `cfx_getNative`.
+
+**Args**
+- `query` (string, required) - keywords (`teleport player`, `vehicle colour`, `routing bucket`). Common words like "the" or "of" are ignored.
+- `game` (string, optional, default `gta5`) - `gta5` for FiveM or `rdr3` for RedM. RDR3 descriptions are sparse, so try broader words there.
+- `namespace` (string, optional) - only this namespace (`VEHICLE`, `PED`, `CFX`, ...). An unknown namespace returns the list of valid ones.
+- `apiset` (string, optional) - `client`, `server` or `shared`. Game natives count as `client`.
+- `limit` (number, optional, default `20`, max `50`) - number of results.
+
+Returns `{ query, game, total_matches, shown, results }`. Each result has `name`, `hash`, `namespace`, `apiset`, `signature` and a short `summary`. No matches gives an empty `results` list, not an error. Use `cfx_getNative` on a result for full details.
+
+**Example**
+```json
+{ "query": "routing bucket", "apiset": "server" }
 ```
 
 ---
@@ -111,7 +131,7 @@ All tools are read-only. Each request goes from your machine to the host below, 
 
 | Tool | Contacts | Returns |
 |---|---|---|
-| `cfx_getNative` | `runtime.fivem.net` (GTA V and CFX natives), `raw.githubusercontent.com` (RDR3 natives, `game: "rdr3"` only) | Native documentation |
+| `cfx_getNative`, `cfx_searchNatives` | `runtime.fivem.net` (GTA V and CFX natives), `raw.githubusercontent.com` (RDR3 natives, `game: "rdr3"` only) | Native documentation |
 | `cfx_queryServer` with `host` | The server you name: `/info.json`, `/dynamic.json`, `/players.json` | Server details, and **in-game names, ids and pings of up to 100 connected players** |
 | `cfx_queryServer` with `joinCode` | `frontend.cfx-services.net` (Cfx.re server list) | The same, from the public list |
 | `cfx_searchReleases` | `forum.cfx.re` | Release topic titles, links, dates, and forum usernames of their authors |
@@ -149,7 +169,7 @@ Set `CFX_MCP_DEBUG=1` to log one line per tool call (tool, arguments, duration, 
 
 ## Notes
 
-- All three tools are read-only. No credentials or API keys are required.
+- All tools are read-only. No credentials or API keys are required.
 - `cfx_queryServer` validates the `host` parameter to prevent arbitrary URL access. Supply a plain IP or hostname only.
 - Native databases are cached in memory for one hour per game; restart the server to refresh sooner. If a refresh fails (source down, offline), the previous copy keeps being used and the download is retried every 5 minutes.
 - Every request has a deadline that covers the whole response body: 5 seconds per endpoint for `cfx_queryServer`, 10 seconds for `cfx_searchReleases`, 30 seconds per native database file. Oversized responses are rejected (5 MB per server endpoint, 2 MB for forum search, 20 MB per native database).

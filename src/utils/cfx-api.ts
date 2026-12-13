@@ -147,6 +147,8 @@ export interface NativeEntry {
   return_type?: string;
   results?: string;
   description?: string;
+  // RDR3 database only: its description field.
+  comment?: string;
   examples?: Array<{ lang: string; code: string }>;
 }
 export type NativesDb = Record<string, Record<string, NativeEntry>>;
@@ -305,6 +307,142 @@ export function nativeSignature(entry: NativeEntry): string {
   const ret = entry.results ?? entry.return_type ?? "void";
   const params = (entry.params ?? []).map((p) => `${p.type} ${p.name}`).join(", ");
   return `${ret} ${entry.name ?? entry.hash}(${params})`;
+}
+
+// ---- Keyword search ----
+
+export const API_SETS = ["client", "server", "shared"] as const;
+export type ApiSet = (typeof API_SETS)[number];
+
+export interface FindNativesOptions {
+  query: string;
+  namespace?: string;
+  apiset?: ApiSet;
+  limit?: number;
+}
+
+export interface FindNativesResult {
+  // Matches before the limit, and the best `limit` of them.
+  total: number;
+  results: NativeEntry[];
+}
+
+// Words too common to narrow a search ("get the player's coords"). They are
+// dropped unless the query is made only of them.
+const STOP_WORDS = new Set([
+  "a", "an", "and", "by", "for", "from", "in", "is", "of", "on", "or", "the", "to", "with",
+]);
+
+function queryTerms(query: string): string[] {
+  const terms = query
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/)
+    .filter((t) => /[a-z0-9]/.test(t));
+  const kept = terms.filter((t) => !STOP_WORDS.has(t));
+  return kept.length > 0 ? kept : terms;
+}
+
+// The database's description text: `description` in the FiveM files,
+// `comment` in the RDR3 file.
+export function nativeDescription(entry: NativeEntry): string {
+  return entry.description ?? entry.comment ?? "";
+}
+
+// Game natives carry no apiset: they run on the client.
+function entryApiSet(entry: NativeEntry): string {
+  return entry.apiset ?? "client";
+}
+
+// Where a term matched decides its weight: a whole word of the name is the
+// strongest signal ("text" in DRAW_TEXT), then part of the name ("text" in
+// DRAW_TEXTURED_POLY), a parameter name, and the description and parameter
+// descriptions.
+const NAME_WORD_WEIGHT = 4;
+const NAME_WEIGHT = 3;
+const PARAM_WEIGHT = 2;
+const TEXT_WEIGHT = 1;
+
+// Finds natives whose name, description or parameters contain every term of
+// the query, best first. Unlike searchNatives (names only), this answers
+// "which native does X".
+export function findNatives(db: NativesDb, options: FindNativesOptions): FindNativesResult {
+  const terms = queryTerms(options.query);
+  if (terms.length === 0) return { total: 0, results: [] };
+  const ns = options.namespace?.toUpperCase();
+
+  const scored: Array<{ entry: NativeEntry; score: number }> = [];
+  for (const [nsKey, natives] of Object.entries(db)) {
+    for (const [hash, raw] of Object.entries(natives)) {
+      const entry = { ...raw, hash, ns: raw.ns ?? nsKey };
+      if (ns !== undefined && entry.ns.toUpperCase() !== ns) continue;
+      if (options.apiset !== undefined && entryApiSet(entry) !== options.apiset) continue;
+
+      const name = entry.name !== undefined ? normalizeName(entry.name) : "";
+      const nameWords = new Set((entry.name ?? "").toUpperCase().split("_"));
+      const params = entry.params ?? [];
+      const paramNames = params.map((p) => p.name.toLowerCase()).join(" ");
+      const text = [nativeDescription(entry), ...params.map((p) => p.description ?? "")]
+        .join(" ")
+        .toLowerCase();
+
+      let score = 0;
+      for (const term of terms) {
+        const weight = nameWords.has(term.toUpperCase())
+          ? NAME_WORD_WEIGHT
+          : name.includes(normalizeName(term))
+            ? NAME_WEIGHT
+            : paramNames.includes(term)
+              ? PARAM_WEIGHT
+              : text.includes(term)
+                ? TEXT_WEIGHT
+                : 0;
+        if (weight === 0) {
+          score = 0;
+          break;
+        }
+        score += weight;
+      }
+      if (score > 0) scored.push({ entry, score });
+    }
+  }
+
+  // Equal scores: documented natives first (more useful to an agent), then
+  // by name.
+  const documented = (e: NativeEntry) => (nativeDescription(e).trim() === "" ? 1 : 0);
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      documented(a.entry) - documented(b.entry) ||
+      (a.entry.name ?? a.entry.hash ?? "").localeCompare(b.entry.name ?? b.entry.hash ?? ""),
+  );
+  const limit = options.limit ?? 20;
+  return { total: scored.length, results: scored.slice(0, limit).map((s) => s.entry) };
+}
+
+// Namespaces present in a database, with how many natives each holds.
+export function nativeNamespaces(db: NativesDb): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(db)
+      .map(([ns, natives]): [string, number] => [ns, Object.keys(natives).length])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
+// A short plain-text excerpt of a description: code blocks dropped,
+// Markdown links reduced to their text, escapes removed, whitespace
+// collapsed, cut at a word boundary.
+export function descriptionSummary(text: string, max = 200): string {
+  const plain = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\\([_*[\]()#])/g, "$1")
+    .replace(/`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${space > max / 2 ? cut.slice(0, space) : cut}…`;
 }
 
 // Only allow plain IP or hostname - no URL schemes, paths, or ports in the host field.

@@ -8,6 +8,17 @@
     }
   },
   {
+    "name": "cfx_searchNatives",
+    "description": "Find FiveM (GTA V) or RedM (RDR3) natives by what they do: keywords are matched against native names, descriptions and parameters, best matches first. Filter by namespace (VEHICLE, PED, CFX, ...) or by client/server/shared. Returns name, hash, namespace, signature and a short summary; use cfx_getNative on a result for full details. No API key required.",
+    "args": {
+      "query": "string - keywords; every word must match (e.g. teleport player, vehicle colour, routing bucket)",
+      "game": "string (optional, default gta5) - gta5 (FiveM) or rdr3 (RedM)",
+      "namespace": "string (optional) - only this namespace, e.g. VEHICLE, PED, CFX",
+      "apiset": "string (optional) - client, server or shared; game natives count as client",
+      "limit": "number (optional, default 20, max 50) - number of results to return"
+    }
+  },
+  {
     "name": "cfx_queryServer",
     "description": "Inspect a live FiveM server by host and port (its public /info.json, /dynamic.json and /players.json) or by cfx.re join code (via the public Cfx.re server list). Returns server name, description, map, game type, player count and max players, a player list (id, name, ping; first 100), resources, and build info. No API key required. Times out after 5 seconds per endpoint (10 seconds for the server list).",
     "args": {
