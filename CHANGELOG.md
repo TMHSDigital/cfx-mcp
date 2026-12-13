@@ -6,14 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
 ### Added
 
-- `cfx_searchNatives`: find natives by keywords in their names, descriptions and parameters, ranked best first, with `namespace` and `apiset` (client/server/shared) filters (#85)
-- `cfx_validateManifest`: check an `fxmanifest.lua`'s text offline. It reports invalid or missing `fx_version`/`game` and syntax errors as errors. Warnings cover misspelled directives (with suggestions), a missing `rdr3_warning`, deprecated directives, a `ui_page` not in `files`, and more, all with line numbers and a summary (#86)
-- `cfx_getDocsPage`: read docs.fivem.net pages as Markdown (from `citizenfx/fivem-docs`, shortcodes rendered, long pages in parts) or find pages by keyword; unknown paths suggest the closest pages (#87)
-- `cfx_getNative` and `cfx_searchNatives` results include `call`, the function name scripts use in Lua, JS and C# (`GetEntityCoords`, `N_0x…` for unnamed natives), built with the CitizenFX code generator's rule (#88)
-- `cfx_scaffoldResource`: generate a new resource offline. The output is a current `fxmanifest.lua` (with `rdr3_warning` for RedM), Lua or JS client and server scripts with a working command and net event, and optionally a shared config and a NUI page. Files come back as text with a check of the generated manifest (#89)
-- `cfx_searchNatives` without a `query` lists every native in a `namespace` by name, or lists the namespaces with their counts. Results page with `offset` and `next_offset`, and hash-only natives now sort after named ones (#90)
+- `cfx_searchNatives`: find natives by what they do. Keywords are matched against native names, descriptions and parameters, best matches first, with `namespace` and `apiset` (client/server/shared) filters. Without a query, it lists every native in a namespace, or the namespaces with their counts. Results page with `offset` and `next_offset` (#85, #90)
+- `cfx_getDocsPage`: read any docs.fivem.net page as Markdown, or find pages by keyword. Long pages come in parts, and unknown paths suggest the closest pages (#87)
+- `cfx_validateManifest`: check an `fxmanifest.lua` offline before starting the resource:
+  - Errors: an invalid or missing `fx_version` or `game`, and syntax errors.
+  - Warnings: misspelled directives (with suggestions), a missing `rdr3_warning`, deprecated directives, a `ui_page` not listed in `files`, and more.
+  - Every issue carries a line number (#86)
+- `cfx_scaffoldResource`: generate a new resource offline. You get a current `fxmanifest.lua` and Lua or JS client and server scripts with a working command and net event, plus optionally a shared config and a NUI page. Files come back as text, together with a check of the generated manifest (#89)
+- `cfx_getNative` and `cfx_searchNatives` results include `call`, the function name scripts use in Lua, JS and C# (`GetEntityCoords`, or `N_0x…` for unnamed natives) (#88)
+
+### Changed
+
+- Development tooling moved to ESLint 10 and Vitest 5. This has no effect on the published package (#39, #51, #52)
 
 ## [0.2.0] - 2026-12-10
 

@@ -2,7 +2,7 @@
 
 # Roadmap
 
-**Current:** v0.2.0
+**Current:** v0.3.0
 
 ## CFX MCP
 
@@ -14,7 +14,7 @@
 - [x] TypeScript + MCP SDK + Zod
 - [x] Vitest test suite wired into CI
 
-### v0.2.0 -- Extended Read Surface
+### v0.3.0 -- Extended Read Surface (shipped)
 
 - [x] `cfx_searchNatives` - keyword search across native names, descriptions and parameters
 - [x] List all natives in a namespace (ENTITY, VEHICLE, etc.): `cfx_searchNatives` without a query
