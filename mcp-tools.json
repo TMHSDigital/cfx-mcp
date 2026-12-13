@@ -9,13 +9,14 @@
   },
   {
     "name": "cfx_searchNatives",
-    "description": "Find FiveM (GTA V) or RedM (RDR3) natives by what they do: keywords are matched against native names, descriptions and parameters, best matches first. Filter by namespace (VEHICLE, PED, CFX, ...) or by client/server/shared. Returns name, hash, namespace, signature and a short summary; use cfx_getNative on a result for full details. No API key required.",
+    "description": "Find FiveM (GTA V) or RedM (RDR3) natives by what they do: keywords are matched against native names, descriptions and parameters, best matches first. Filter by namespace (VEHICLE, PED, CFX, ...) or by client/server/shared. Without a query, lists every native in a namespace by name, or (with no namespace either) lists the namespaces with their counts. Page with offset. Returns name, call name, hash, namespace, signature and a short summary; use cfx_getNative on a result for full details. No API key required.",
     "args": {
-      "query": "string - keywords; every word must match (e.g. teleport player, vehicle colour, routing bucket)",
+      "query": "string (optional) - keywords; every word must match (e.g. teleport player, vehicle colour). Leave out to list a namespace, or the namespaces",
       "game": "string (optional, default gta5) - gta5 (FiveM) or rdr3 (RedM)",
       "namespace": "string (optional) - only this namespace, e.g. VEHICLE, PED, CFX",
       "apiset": "string (optional) - client, server or shared; game natives count as client",
-      "limit": "number (optional, default 20, max 50) - number of results to return"
+      "limit": "number (optional, default 20, max 50) - number of results to return",
+      "offset": "number (optional, default 0) - skip this many results; use next_offset to page"
     }
   },
   {

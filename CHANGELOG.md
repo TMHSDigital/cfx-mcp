@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `cfx_getDocsPage`: read docs.fivem.net pages as Markdown (from `citizenfx/fivem-docs`, shortcodes rendered, long pages in parts) or find pages by keyword; unknown paths suggest the closest pages (#87)
 - `cfx_getNative` and `cfx_searchNatives` results include `call`, the function name scripts use in Lua, JS and C# (`GetEntityCoords`, `N_0x…` for unnamed natives), built with the CitizenFX code generator's rule (#88)
 - `cfx_scaffoldResource`: generate a new resource offline. The output is a current `fxmanifest.lua` (with `rdr3_warning` for RedM), Lua or JS client and server scripts with a working command and net event, and optionally a shared config and a NUI page. Files come back as text with a check of the generated manifest (#89)
+- `cfx_searchNatives` without a `query` lists every native in a `namespace` by name, or lists the namespaces with their counts. Results page with `offset` and `next_offset`, and hash-only natives now sort after named ones (#90)
 
 ## [0.2.0] - 2026-12-10
 

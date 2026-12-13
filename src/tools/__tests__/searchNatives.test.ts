@@ -108,10 +108,11 @@ const DB: NativesDb = { ...GAME_DB, ...CFX_DB };
 describe("findNatives", () => {
   it("finds natives by words that appear only in the description", () => {
     const { results } = findNatives(DB, { query: "teleport" });
+    // Named natives before hash-only ones on equal scores.
     expect(results.map((r) => r.name ?? r.hash)).toEqual([
-      "0xABCDEF0123456789",
       "SET_ENTITY_COORDS",
       "SET_PLAYER_ROUTING_BUCKET",
+      "0xABCDEF0123456789",
     ]);
   });
 
@@ -177,8 +178,8 @@ describe("findNatives", () => {
       "GET_PLAYER_NAME",
     ]);
     expect(findNatives(DB, { query: "teleport", apiset: "client" }).results.map((r) => r.name ?? r.hash)).toEqual([
-      "0xABCDEF0123456789",
       "SET_ENTITY_COORDS",
+      "0xABCDEF0123456789",
     ]);
   });
 
@@ -195,6 +196,36 @@ describe("findNatives", () => {
 
   it("returns nothing for a query with no usable words", () => {
     expect(findNatives(DB, { query: "___ !!" })).toEqual({ total: 0, results: [] });
+  });
+});
+
+describe("findNatives without a query (listing, #90)", () => {
+  it("lists a namespace by name, ignoring leading underscores", () => {
+    const db: NativesDb = {
+      VEHICLE: {
+        "0x3": { name: "SET_VEHICLE_COLOURS" },
+        "0x1": { name: "_GET_VEHICLE_NEON" },
+        "0x2": { name: "CREATE_VEHICLE", description: "Creates a vehicle." },
+      },
+      PED: { "0x4": { name: "CREATE_PED" } },
+    };
+    expect(findNatives(db, { namespace: "vehicle" }).results.map((r) => r.name)).toEqual([
+      "CREATE_VEHICLE",
+      "_GET_VEHICLE_NEON",
+      "SET_VEHICLE_COLOURS",
+    ]);
+  });
+
+  it("pages with offset and limit, keeping the total", () => {
+    const found = findNatives(DB, { namespace: "ENTITY", offset: 1, limit: 1 });
+    expect(found.total).toBe(2);
+    expect(found.results.map((r) => r.name)).toEqual(["SET_ENTITY_COORDS"]);
+  });
+
+  it("applies the apiset filter when listing", () => {
+    expect(findNatives(DB, { namespace: "CFX", apiset: "server" }).results.map((r) => r.name)).toEqual([
+      "SET_PLAYER_ROUTING_BUCKET",
+    ]);
   });
 });
 
@@ -256,6 +287,39 @@ describe("cfx_searchNatives", () => {
 
     expect(result).toHaveProperty("isError", true);
     expect(result.content[0].text).toContain("CFX, ENTITY, VEHICLE");
+  });
+
+  it("lists a namespace when there is no query, with paging", async () => {
+    stubDatabases(GAME_DB);
+    const first = parse(await searchNativesHandler({ namespace: "vehicle", limit: 1 }));
+
+    expect(first).not.toHaveProperty("query");
+    expect(first).toMatchObject({ namespace: "VEHICLE", total_matches: 2, offset: 0, shown: 1, next_offset: 1 });
+    expect(first.results[0]).toMatchObject({ name: "SET_VEHICLE_COLOURS", call: "SetVehicleColours" });
+
+    // Hash-only natives come after the named ones.
+    const second = parse(await searchNativesHandler({ namespace: "vehicle", limit: 1, offset: 1 }));
+    expect(second).toMatchObject({ offset: 1, shown: 1 });
+    expect(second).not.toHaveProperty("next_offset");
+    expect(second.results[0]).toMatchObject({ name: null, call: "N_0xabcdef0123456789" });
+  });
+
+  it("lists the namespaces with counts when given neither query nor namespace", async () => {
+    stubDatabases(GAME_DB);
+    const out = parse(await searchNativesHandler({}));
+    expect(out).toMatchObject({
+      game: "gta5",
+      total_namespaces: 3,
+      namespaces: { CFX: 2, ENTITY: 2, VEHICLE: 2 },
+    });
+  });
+
+  it("pages search results too", async () => {
+    stubDatabases(GAME_DB);
+    const out = parse(await searchNativesHandler({ query: "teleport", limit: 2 }));
+    expect(out).toMatchObject({ total_matches: 3, shown: 2, next_offset: 2 });
+    const rest = parse(await searchNativesHandler({ query: "teleport", limit: 2, offset: 2 }));
+    expect(rest).toMatchObject({ shown: 1, offset: 2 });
   });
 
   it("echoes filters and searches RedM natives", async () => {
