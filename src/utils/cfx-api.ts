@@ -335,14 +335,16 @@ export const API_SETS = ["client", "server", "shared"] as const;
 export type ApiSet = (typeof API_SETS)[number];
 
 export interface FindNativesOptions {
-  query: string;
+  // Without a query, every native that passes the filters is listed, by name.
+  query?: string;
   namespace?: string;
   apiset?: ApiSet;
+  offset?: number;
   limit?: number;
 }
 
 export interface FindNativesResult {
-  // Matches before the limit, and the best `limit` of them.
+  // All matches, and the page of them from `offset`, `limit` long.
   total: number;
   results: NativeEntry[];
 }
@@ -384,10 +386,12 @@ const TEXT_WEIGHT = 1;
 
 // Finds natives whose name, description or parameters contain every term of
 // the query, best first. Unlike searchNatives (names only), this answers
-// "which native does X".
+// "which native does X". Without a query it lists every native that passes
+// the namespace and apiset filters, by name.
 export function findNatives(db: NativesDb, options: FindNativesOptions): FindNativesResult {
-  const terms = queryTerms(options.query);
-  if (terms.length === 0) return { total: 0, results: [] };
+  const listing = options.query === undefined;
+  const terms = listing ? [] : queryTerms(options.query as string);
+  if (!listing && terms.length === 0) return { total: 0, results: [] };
   const ns = options.namespace?.toUpperCase();
 
   const scored: Array<{ entry: NativeEntry; score: number }> = [];
@@ -405,7 +409,8 @@ export function findNatives(db: NativesDb, options: FindNativesOptions): FindNat
         .join(" ")
         .toLowerCase();
 
-      let score = 0;
+      // Listing: everything that passed the filters matches equally.
+      let score = listing ? 1 : 0;
       for (const term of terms) {
         const weight = nameWords.has(term.toUpperCase())
           ? NAME_WORD_WEIGHT
@@ -426,17 +431,23 @@ export function findNatives(db: NativesDb, options: FindNativesOptions): FindNat
     }
   }
 
-  // Equal scores: documented natives first (more useful to an agent), then
-  // by name.
-  const documented = (e: NativeEntry) => (nativeDescription(e).trim() === "" ? 1 : 0);
+  // Search: equal scores put documented natives first (more useful to an
+  // agent). Then named natives before hash-only ones, by name (leading
+  // underscores ignored), so listing pages are stable and readable.
+  const documented = (e: NativeEntry) => (listing || nativeDescription(e).trim() !== "" ? 0 : 1);
+  const unnamed = (e: NativeEntry) => (e.name === undefined || e.name === "" ? 1 : 0);
+  const byName = (e: NativeEntry) => (e.name ?? e.hash ?? "").replace(/^_+/, "");
   scored.sort(
     (a, b) =>
       b.score - a.score ||
       documented(a.entry) - documented(b.entry) ||
-      (a.entry.name ?? a.entry.hash ?? "").localeCompare(b.entry.name ?? b.entry.hash ?? ""),
+      unnamed(a.entry) - unnamed(b.entry) ||
+      byName(a.entry).localeCompare(byName(b.entry)) ||
+      (a.entry.hash ?? "").localeCompare(b.entry.hash ?? ""),
   );
+  const offset = options.offset ?? 0;
   const limit = options.limit ?? 20;
-  return { total: scored.length, results: scored.slice(0, limit).map((s) => s.entry) };
+  return { total: scored.length, results: scored.slice(offset, offset + limit).map((s) => s.entry) };
 }
 
 // Namespaces present in a database, with how many natives each holds.

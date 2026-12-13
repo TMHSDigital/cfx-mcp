@@ -30,20 +30,27 @@ Every result includes `call`, the function name scripts use in Lua, JS and C#. I
 
 ### cfx_searchNatives
 
-Find natives by what they do when you don't know the name. Every keyword must appear in the native's name, description or parameters. Results are ranked with name matches first and documented natives ahead of undocumented ones. Uses the same cached databases as `cfx_getNative`.
+Find natives by what they do when you don't know the name, or browse a namespace. Every keyword must appear in the native's name, description or parameters. Results are ranked with name matches first and documented natives ahead of undocumented ones. Uses the same cached databases as `cfx_getNative`.
 
 **Args**
-- `query` (string, required) - keywords (`teleport player`, `vehicle colour`, `routing bucket`). Common words like "the" or "of" are ignored.
+- `query` (string, optional) - keywords (`teleport player`, `vehicle colour`, `routing bucket`). Common words like "the" or "of" are ignored. Leave it out to list instead:
+  - With a `namespace`, every native in that namespace, by name.
+  - With no namespace either, the namespaces and how many natives each holds.
 - `game` (string, optional, default `gta5`) - `gta5` for FiveM or `rdr3` for RedM. RDR3 descriptions are sparse, so try broader words there.
 - `namespace` (string, optional) - only this namespace (`VEHICLE`, `PED`, `CFX`, ...). An unknown namespace returns the list of valid ones.
 - `apiset` (string, optional) - `client`, `server` or `shared`. Game natives count as `client`.
 - `limit` (number, optional, default `20`, max `50`) - number of results.
+- `offset` (number, optional, default `0`) - skip this many results. Each page gives the `next_offset` while more remain.
 
-Returns `{ query, game, total_matches, shown, results }`. Each result has `name`, `call` (the Lua/JS/C# function name), `hash`, `namespace`, `apiset`, `signature` and a short `summary`. No matches gives an empty `results` list, not an error. Use `cfx_getNative` on a result for full details.
+Returns `{ query, game, total_matches, offset, shown, next_offset, results }`. Each result has `name`, `call` (the Lua/JS/C# function name), `hash`, `namespace`, `apiset`, `signature` and a short `summary`. No matches gives an empty `results` list, not an error. Use `cfx_getNative` on a result for full details.
 
-**Example**
+**Examples**
 ```json
 { "query": "routing bucket", "apiset": "server" }
+```
+
+```json
+{ "namespace": "VEHICLE", "limit": 50, "offset": 50 }
 ```
 
 ---
