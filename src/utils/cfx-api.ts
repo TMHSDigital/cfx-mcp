@@ -23,13 +23,13 @@ interface CacheEntry<T> {
 
 const cache = new Map<string, CacheEntry<unknown>>();
 
-function getCached<T>(key: string): T | undefined {
+export function getCached<T>(key: string): T | undefined {
   const entry = cache.get(key);
   if (entry && Date.now() < entry.expiresAt) return entry.data as T;
   return undefined;
 }
 
-function setCached<T>(key: string, data: T): void {
+export function setCached<T>(key: string, data: T): void {
   cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
 }
 

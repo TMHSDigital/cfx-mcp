@@ -83,6 +83,25 @@ Search the cfx.re community releases forum via the public Discourse search API.
 
 ---
 
+### cfx_getDocsPage
+
+Read a [docs.fivem.net](https://docs.fivem.net/docs/) page as Markdown, or find pages by keyword. This covers events, convars, OneSync and state bags, the resource manifest, and the server and scripting manuals: reference material the natives tool doesn't hold. Pages come from the docs' source repository ([`citizenfx/fivem-docs`](https://github.com/citizenfx/fivem-docs)). Hugo shortcodes are rendered as plain Markdown: native links become `NAME`, alerts become **Note:** or **Warning:**, and videos and code samples become links.
+
+**Args** (give `page` or `query`)
+- `page` (string) - a docs URL (`https://docs.fivem.net/docs/scripting-reference/events/`) or path (`scripting-reference/convars`). Case and the `.../resource-manifest/resource-manifest/` alias form are handled. An unknown path returns the closest pages.
+- `query` (string) - keywords matched against page paths (`state bags`, `txadmin`, `routing buckets`).
+- `offset` (number, optional) - for long pages, where to continue reading. Pages come in parts of 40,000 characters, and each part gives the `next_offset`.
+- `limit` (number, optional, default `10`, max `25`) - number of pages a `query` returns.
+
+A page returns `{ title, url, source, total_chars, offset, truncated, next_offset, content }`. A query returns `{ query, total_matches, results: [{ path, url }] }`. The page list and pages are cached in memory for one hour.
+
+**Example**
+```json
+{ "page": "scripting-manual/networking/state-bags" }
+```
+
+---
+
 ### cfx_validateManifest
 
 Check a resource manifest before you start the resource, instead of finding out from the server console. Pass the file's text, not a path: the tool works offline and reads no files. It reads the directive calls (`client_script 'a.lua'`, `files { ... }`, `shared_script('x')`, `data_file 'X' 'y'`) without running Lua.
@@ -168,6 +187,7 @@ All tools are read-only. Each request goes from your machine to the host below, 
 | `cfx_queryServer` with `host` | The server you name: `/info.json`, `/dynamic.json`, `/players.json` | Server details, and **in-game names, ids and pings of up to 100 connected players** |
 | `cfx_queryServer` with `joinCode` | `frontend.cfx-services.net` (Cfx.re server list) | The same, from the public list |
 | `cfx_searchReleases` | `forum.cfx.re` | Release topic titles, links, dates, and forum usernames of their authors |
+| `cfx_getDocsPage` | `api.github.com` (list of docs pages, once an hour), `raw.githubusercontent.com` (page source) | FiveM documentation |
 | `cfx_validateManifest` | Nothing: it checks the text you pass | A validation report |
 
 Player account identifiers (license, Steam, Discord, ...) and network endpoints are never returned, and nor are a server's connect addresses from the server list. Nothing is stored on disk, and the server sends no telemetry.
@@ -206,7 +226,7 @@ Set `CFX_MCP_DEBUG=1` to log one line per tool call (tool, arguments, duration, 
 - All tools are read-only. No credentials or API keys are required.
 - `cfx_queryServer` validates the `host` parameter to prevent arbitrary URL access. Supply a plain IP or hostname only.
 - Native databases are cached in memory for one hour per game; restart the server to refresh sooner. If a refresh fails (source down, offline), the previous copy keeps being used and the download is retried every 5 minutes.
-- Every request has a deadline that covers the whole response body: 5 seconds per endpoint for `cfx_queryServer`, 10 seconds for `cfx_searchReleases`, 30 seconds per native database file. Oversized responses are rejected (5 MB per server endpoint, 2 MB for forum search, 20 MB per native database).
+- Every request has a deadline that covers the whole response body: 5 seconds per endpoint for `cfx_queryServer`, 10 seconds for `cfx_searchReleases` and docs pages, 15 seconds for the docs page list, 30 seconds per native database file. Oversized responses are rejected (5 MB per server endpoint, 2 MB for forum search and docs pages, 5 MB for the docs page list, 20 MB per native database).
 
 ## Contributing
 
