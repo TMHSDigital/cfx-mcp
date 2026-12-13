@@ -30,12 +30,16 @@ describe("registered tools", () => {
       "cfx_queryServer",
       "cfx_searchNatives",
       "cfx_searchReleases",
+      "cfx_validateManifest",
     ]);
+    // Only the manifest validator works offline; every other tool calls an
+    // outside service.
+    const offline = new Set(["cfx_validateManifest"]);
     for (const tool of tools) {
       expect(tool.title, tool.name).toBeTruthy();
       expect(tool.annotations, tool.name).toMatchObject({
         readOnlyHint: true,
-        openWorldHint: true,
+        openWorldHint: !offline.has(tool.name),
         idempotentHint: true,
       });
     }

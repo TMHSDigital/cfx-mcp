@@ -83,6 +83,39 @@ Search the cfx.re community releases forum via the public Discourse search API.
 
 ---
 
+### cfx_validateManifest
+
+Check a resource manifest before you start the resource, instead of finding out from the server console. Pass the file's text, not a path: the tool works offline and reads no files. It reads the directive calls (`client_script 'a.lua'`, `files { ... }`, `shared_script('x')`, `data_file 'X' 'y'`) without running Lua.
+
+Reported as **errors** (the resource will not load as intended):
+- A missing or invalid `fx_version` (`cerulean`, `bodacious` or `adamant`).
+- A missing or invalid `game` (`common`, `gta5` or `rdr3`).
+- Unclosed strings, tables or comments.
+
+Reported as **warnings**:
+- A misspelled directive, with a suggestion (`client_scirpt` gets "did you mean client_script"). Any other key is treated as resource metadata, which is legal.
+- A RedM resource without `rdr3_warning`.
+- Deprecated `resource_manifest_version`, `lua54` or `__resource.lua`.
+- An older `fx_version`.
+- A `ui_page` that isn't listed in `files`. Globs such as `html/**` count.
+- More than one `ui_page`.
+- An unsupported `node_version`.
+- A resource with nothing to run.
+- Lua code the tool skipped.
+
+**Args**
+- `content` (string, required) - the manifest's text.
+- `fileName` (string, optional, default `fxmanifest.lua`) - pass `__resource.lua` for a legacy manifest.
+
+Returns `{ valid, errors, warnings, summary }`. Each issue has `line`, `directive` and `message`. The summary lists `fx_version`, `games`, client, server and shared scripts, `files`, `dependencies`, `ui_page`, and metadata such as `author` and `version`.
+
+**Example**
+```json
+{ "content": "fx_version 'cerulean'\ngame 'gta5'\nclient_script 'client.lua'\n" }
+```
+
+---
+
 ## Running as an MCP server
 
 Requires Node.js 22 or later (tested on 22 and 24).
@@ -135,6 +168,7 @@ All tools are read-only. Each request goes from your machine to the host below, 
 | `cfx_queryServer` with `host` | The server you name: `/info.json`, `/dynamic.json`, `/players.json` | Server details, and **in-game names, ids and pings of up to 100 connected players** |
 | `cfx_queryServer` with `joinCode` | `frontend.cfx-services.net` (Cfx.re server list) | The same, from the public list |
 | `cfx_searchReleases` | `forum.cfx.re` | Release topic titles, links, dates, and forum usernames of their authors |
+| `cfx_validateManifest` | Nothing: it checks the text you pass | A validation report |
 
 Player account identifiers (license, Steam, Discord, ...) and network endpoints are never returned, and nor are a server's connect addresses from the server list. Nothing is stored on disk, and the server sends no telemetry.
 
