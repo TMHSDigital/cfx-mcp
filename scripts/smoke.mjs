@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const entry = fileURLToPath(new URL("../dist/index.js", import.meta.url));
-const expected = ["cfx_getDocsPage", "cfx_getNative", "cfx_queryServer", "cfx_searchNatives", "cfx_searchReleases", "cfx_validateManifest"];
+const expected = ["cfx_getDocsPage", "cfx_getNative", "cfx_queryServer", "cfx_scaffoldResource", "cfx_searchNatives", "cfx_searchReleases", "cfx_validateManifest"];
 
 const child = spawn(process.execPath, [entry], { stdio: ["pipe", "pipe", "inherit"] });
 const timer = setTimeout(() => fail("timed out after 15 s"), 15_000);

@@ -46,6 +46,17 @@
     }
   },
   {
+    "name": "cfx_scaffoldResource",
+    "description": "Generate the files for a new FiveM/RedM resource: a current fxmanifest.lua (cerulean, the right game, rdr3_warning for RedM), client and server scripts in Lua or JS with a working command and net event, an optional shared config and an optional NUI page. Returns the files as text (nothing is written to disk), a check of the generated manifest, and next steps. Works offline.",
+    "args": {
+      "name": "string - resource folder name (letters, digits, _ and -)",
+      "game": "string (optional, default gta5) - gta5, rdr3 or common",
+      "language": "string (optional, default lua) - lua or js",
+      "parts": "array (optional, default [client, server]) - any of client, server, shared, nui",
+      "description": "string (optional) - one-line description for the manifest"
+    }
+  },
+  {
     "name": "cfx_validateManifest",
     "description": "Check the text of a FiveM/RedM resource manifest (fxmanifest.lua) before starting the resource: invalid or missing fx_version and game, missing rdr3_warning, misspelled directives (with suggestions), deprecated directives, a ui_page not listed in files, and more. Returns valid, errors, warnings (with line numbers) and a summary of the scripts, files and dependencies it declares. Works offline; pass the file's contents, not a path.",
     "args": {
