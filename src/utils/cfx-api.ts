@@ -312,6 +312,23 @@ export function nativeSignature(entry: NativeEntry): string {
   return `${ret} ${entry.name ?? entry.hash}(${params})`;
 }
 
+// The function name scripts call, the same in Lua, JS and C#. Mirrors the
+// CitizenFX code generators (citizenfx/fivem ext/natives/codegen_out_*.lua):
+//   name:lower():gsub('0x', 'n_0x'):gsub('_(%a)', string.upper)
+//       :gsub('(%a)(.+)', function(a, b) return a:upper() .. b end)
+// GET_ENTITY_COORDS -> GetEntityCoords, _SET_X -> SetX (leading underscore
+// dropped), DRAW_DEBUG_TEXT_2D -> DrawDebugText_2d, and a hash-only native
+// 0xABCD -> N_0xabcd.
+export function nativeCallName(entry: NativeEntry): string | undefined {
+  const name = entry.name ?? entry.hash;
+  if (name === undefined || name === "") return undefined;
+  return name
+    .toLowerCase()
+    .replace(/0x/g, "n_0x")
+    .replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+    .replace(/([A-Za-z])([\s\S]+)/, (_, first: string, rest: string) => first.toUpperCase() + rest);
+}
+
 // ---- Keyword search ----
 
 export const API_SETS = ["client", "server", "shared"] as const;

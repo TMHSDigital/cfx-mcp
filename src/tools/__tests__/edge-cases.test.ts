@@ -205,6 +205,7 @@ describe("compact partial results (#25)", () => {
     expect(out.shown).toBe(20);
     expect(out.results[0]).toEqual({
       name: "TEST_NATIVE_0",
+      call: "TestNative_0",
       hash: "0x0000000000000001",
       namespace: "TEST",
       signature: "BOOL TEST_NATIVE_0(Entity entity)",
