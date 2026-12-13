@@ -68,7 +68,7 @@ Search the cfx.re community releases forum via the public Discourse search API.
 Requires Node.js 22 or later (tested on 22 and 24).
 
 ```bash
-npm install -g @tmhsdigital/cfx-mcp
+npm install -g @tmhs/cfx-mcp
 cfx-mcp
 ```
 

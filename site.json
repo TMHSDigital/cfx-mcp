@@ -8,7 +8,7 @@
   },
   "installSteps": [
     "Install Node.js 22 or later",
-    "Run <code>npm install -g @tmhsdigital/cfx-mcp</code>",
+    "Run <code>npm install -g @tmhs/cfx-mcp</code>",
     "Add <code>{ \"mcpServers\": { \"cfx-mcp\": { \"command\": \"cfx-mcp\" } } }</code> to your MCP client config (Claude, Cursor, etc.)"
   ]
 }
