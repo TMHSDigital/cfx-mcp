@@ -4,6 +4,7 @@ import {
   fetchNativesDb,
   searchNatives,
   nativeSignature,
+  nativeCallName,
   errorResponse,
   textResult,
   toolHandler,
@@ -40,17 +41,20 @@ export const getNativeHandler = toolHandler(
 
     // Exact matches: full details. Partial matches: a compact list the agent
     // can pick from, since 20 full entries (with examples) are very large.
+    // Both carry `call`, the name scripts use (GetEntityCoords).
+    const exact = search.results.map((entry) => ({ ...entry, call: nativeCallName(entry) }));
     const result =
       search.match === "exact"
-        ? search.results.length === 1
-          ? search.results[0]
-          : search.results
+        ? exact.length === 1
+          ? exact[0]
+          : exact
         : {
             match: "partial",
             total_matches: search.total,
             shown: search.results.length,
             results: search.results.map((entry) => ({
               name: entry.name,
+              call: nativeCallName(entry),
               hash: entry.hash,
               namespace: entry.ns,
               apiset: entry.apiset,

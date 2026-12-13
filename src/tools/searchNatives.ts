@@ -8,6 +8,7 @@ import {
   fetchNativesDb,
   findNatives,
   nativeDescription,
+  nativeCallName,
   nativeNamespaces,
   nativeSignature,
   textResult,
@@ -84,6 +85,7 @@ export const searchNativesHandler = toolHandler(
       shown: found.results.length,
       results: found.results.map((entry) => ({
         name: entry.name ?? null,
+        call: nativeCallName(entry),
         hash: entry.hash,
         namespace: entry.ns,
         apiset: entry.apiset ?? "client",

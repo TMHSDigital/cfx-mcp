@@ -231,6 +231,7 @@ describe("cfx_searchNatives", () => {
     expect(out).toMatchObject({ query: "paint vehicle", game: "gta5", total_matches: 1, shown: 1 });
     expect(out.results[0]).toEqual({
       name: "SET_VEHICLE_COLOURS",
+      call: "SetVehicleColours",
       hash: "0x4F1D4BE3A7F24601",
       namespace: "VEHICLE",
       apiset: "client",

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `cfx_searchNatives`: find natives by keywords in their names, descriptions and parameters, ranked best first, with `namespace` and `apiset` (client/server/shared) filters (#85)
 - `cfx_validateManifest`: check an `fxmanifest.lua`'s text offline. It reports invalid or missing `fx_version`/`game` and syntax errors as errors. Warnings cover misspelled directives (with suggestions), a missing `rdr3_warning`, deprecated directives, a `ui_page` not in `files`, and more, all with line numbers and a summary (#86)
 - `cfx_getDocsPage`: read docs.fivem.net pages as Markdown (from `citizenfx/fivem-docs`, shortcodes rendered, long pages in parts) or find pages by keyword; unknown paths suggest the closest pages (#87)
+- `cfx_getNative` and `cfx_searchNatives` results include `call`, the function name scripts use in Lua, JS and C# (`GetEntityCoords`, `N_0x…` for unnamed natives), built with the CitizenFX code generator's rule (#88)
 
 ## [0.2.0] - 2026-12-10
 

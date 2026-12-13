@@ -16,8 +16,10 @@ Look up a FiveM (GTA V) or RedM (RDR3) native function by exact name, partial na
 Sources: GTA V natives and CFX natives from `runtime.fivem.net/doc` (`natives.json`, `natives_cfx.json`); RDR3 natives from the community [`alloc8or/rdr3-nativedb-data`](https://github.com/alloc8or/rdr3-nativedb-data) database. Each game's database (about 3 MB) is downloaded on first use and cached in memory for one hour.
 
 **Args**
-- `query` (string, required) - native name in any form (`GET_ENTITY_COORDS`, `GetEntityCoords` as written in Lua/JS/C#), partial name (`EntityCoords`), or hex hash (`0x3FEF770D40960D5A`, or the Jenkins hash `0x1647F1CB`). Exact matches return full details (parameters, description, examples). Partial matches return a compact list of up to 20 (name, hash, namespace, signature) with the total number of matches. A name that exists as both a client and a server-side native (for example `GET_ENTITY_COORDS`) returns both.
+- `query` (string, required) - native name in any form (`GET_ENTITY_COORDS`, `GetEntityCoords` as written in Lua/JS/C#), partial name (`EntityCoords`), or hex hash (`0x3FEF770D40960D5A`, or the Jenkins hash `0x1647F1CB`). Exact matches return full details (parameters, description, examples). Partial matches return a compact list of up to 20 (name, call name, hash, namespace, signature) with the total number of matches. A name that exists as both a client and a server-side native (for example `GET_ENTITY_COORDS`) returns both.
 - `game` (string, optional, default `gta5`) - `gta5` for FiveM or `rdr3` for RedM.
+
+Every result includes `call`, the function name scripts use in Lua, JS and C#. It follows the CitizenFX code generator: `GET_ENTITY_COORDS` becomes `GetEntityCoords`, a leading underscore is dropped (`_SET_X` becomes `SetX`), and a native with no name is called as `N_0x<hash>` (lowercase hex).
 
 **Example**
 ```json
@@ -37,7 +39,7 @@ Find natives by what they do when you don't know the name. Every keyword must ap
 - `apiset` (string, optional) - `client`, `server` or `shared`. Game natives count as `client`.
 - `limit` (number, optional, default `20`, max `50`) - number of results.
 
-Returns `{ query, game, total_matches, shown, results }`. Each result has `name`, `hash`, `namespace`, `apiset`, `signature` and a short `summary`. No matches gives an empty `results` list, not an error. Use `cfx_getNative` on a result for full details.
+Returns `{ query, game, total_matches, shown, results }`. Each result has `name`, `call` (the Lua/JS/C# function name), `hash`, `namespace`, `apiset`, `signature` and a short `summary`. No matches gives an empty `results` list, not an error. Use `cfx_getNative` on a result for full details.
 
 **Example**
 ```json
