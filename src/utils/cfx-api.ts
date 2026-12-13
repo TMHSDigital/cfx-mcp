@@ -110,6 +110,9 @@ export async function fetchLimited(
     return { url, ok: res.ok, status: res.status, bytes };
   } catch (error) {
     if (signal.aborted) {
+      // No cause on purpose: errorResponse appends error.cause's message, which
+      // would add "(This operation was aborted)" to the timeout message.
+      // eslint-disable-next-line preserve-caught-error
       throw new Error(
         `Request to ${url} timed out after ${timeoutMs / 1000} seconds.`,
       );
