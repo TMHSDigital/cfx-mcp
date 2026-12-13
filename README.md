@@ -137,6 +137,34 @@ Returns `{ valid, errors, warnings, summary }`. Each issue has `line`, `directiv
 
 ---
 
+### cfx_scaffoldResource
+
+Start a new resource from a current template instead of an old copy-pasted one. It returns the files as text, and the agent writes them where you want them: nothing is written to disk and nothing is fetched.
+
+What it generates:
+- **Manifest:** `fxmanifest.lua` with `fx_version 'cerulean'`, the right `game`, and for RedM the `rdr3_warning` line the official resources use.
+- **Client:** a script with a command that prints your position and sends an event to the server.
+- **Server:** a script that handles that event.
+- **Optional:** a shared config, and a NUI page (HTML, CSS and JS) that opens with `/<name>ui` and closes with Escape.
+
+The generated manifest is checked with the same rules as `cfx_validateManifest`, and the result is returned as `manifest_check`.
+
+**Args**
+- `name` (string, required) - resource folder name: letters, digits, `_` and `-`.
+- `game` (string, optional, default `gta5`) - `gta5`, `rdr3`, or `common` (CitizenFX APIs only, so the examples use no game natives).
+- `language` (string, optional, default `lua`) - `lua` or `js`.
+- `parts` (array, optional, default `["client", "server"]`) - any of `client`, `server`, `shared`, `nui`. A NUI page adds the client script it needs.
+- `description` (string, optional) - one line for the manifest.
+
+Returns `{ name, files: [{ path, content }], manifest_check, next_steps }`.
+
+**Example**
+```json
+{ "name": "my_garage", "language": "lua", "parts": ["client", "server", "shared", "nui"] }
+```
+
+---
+
 ## Running as an MCP server
 
 Requires Node.js 22 or later (tested on 22 and 24).
@@ -191,6 +219,7 @@ All tools are read-only. Each request goes from your machine to the host below, 
 | `cfx_searchReleases` | `forum.cfx.re` | Release topic titles, links, dates, and forum usernames of their authors |
 | `cfx_getDocsPage` | `api.github.com` (list of docs pages, once an hour), `raw.githubusercontent.com` (page source) | FiveM documentation |
 | `cfx_validateManifest` | Nothing: it checks the text you pass | A validation report |
+| `cfx_scaffoldResource` | Nothing: it generates text | Resource files to write yourself |
 
 Player account identifiers (license, Steam, Discord, ...) and network endpoints are never returned, and nor are a server's connect addresses from the server list. Nothing is stored on disk, and the server sends no telemetry.
 

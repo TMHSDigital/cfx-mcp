@@ -29,13 +29,14 @@ describe("registered tools", () => {
       "cfx_getDocsPage",
       "cfx_getNative",
       "cfx_queryServer",
+      "cfx_scaffoldResource",
       "cfx_searchNatives",
       "cfx_searchReleases",
       "cfx_validateManifest",
     ]);
-    // Only the manifest validator works offline; every other tool calls an
+    // The manifest validator and the scaffolder work offline; every other tool calls an
     // outside service.
-    const offline = new Set(["cfx_validateManifest"]);
+    const offline = new Set(["cfx_scaffoldResource", "cfx_validateManifest"]);
     for (const tool of tools) {
       expect(tool.title, tool.name).toBeTruthy();
       expect(tool.annotations, tool.name).toMatchObject({
