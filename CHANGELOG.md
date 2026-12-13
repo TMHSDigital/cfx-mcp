@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- `cfx_searchNatives`: find natives by keywords in their names, descriptions and parameters, ranked best first, with `namespace` and `apiset` (client/server/shared) filters (#85)
+
 ## [0.2.0] - 2026-12-10
 
 ### Security

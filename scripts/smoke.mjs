@@ -1,10 +1,10 @@
 // Starts the built server (dist/index.js) over stdio, initializes it, lists
-// its tools and checks the three expected ones are there. Run after a build.
+// its tools and checks the expected ones are there. Run after a build.
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const entry = fileURLToPath(new URL("../dist/index.js", import.meta.url));
-const expected = ["cfx_getNative", "cfx_queryServer", "cfx_searchReleases"];
+const expected = ["cfx_getNative", "cfx_queryServer", "cfx_searchNatives", "cfx_searchReleases"];
 
 const child = spawn(process.execPath, [entry], { stdio: ["pipe", "pipe", "inherit"] });
 const timer = setTimeout(() => fail("timed out after 15 s"), 15_000);

@@ -16,7 +16,7 @@
 
 ### v0.2.0 -- Extended Read Surface
 
-- [ ] `cfx_searchNatives` - full-text search across native descriptions
+- [x] `cfx_searchNatives` - keyword search across native names, descriptions and parameters
 - [ ] `cfx_listNamespace` - return all natives in a given namespace (ENTITY, VEHICLE, etc.)
 - [ ] `cfx_getDocsPage` - fetch a docs.fivem.net page for reference
 

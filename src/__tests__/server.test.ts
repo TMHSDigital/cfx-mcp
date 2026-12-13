@@ -22,12 +22,13 @@ describe("registered tools", () => {
     expect(client.getServerVersion()).toMatchObject({ name: "cfx-mcp", version: VERSION });
   });
 
-  it("lists the three tools with titles and read-only annotations", async () => {
+  it("lists every tool with titles and read-only annotations", async () => {
     const { tools } = await client.listTools();
 
     expect(tools.map((t) => t.name).sort()).toEqual([
       "cfx_getNative",
       "cfx_queryServer",
+      "cfx_searchNatives",
       "cfx_searchReleases",
     ]);
     for (const tool of tools) {
