@@ -38,6 +38,7 @@ export function clearCache(): void {
 }
 
 export interface FetchedBody {
+  url: string;
   ok: boolean;
   status: number;
   bytes: Uint8Array;
@@ -52,14 +53,30 @@ export async function fetchLimited(
     timeoutMs,
     maxBytes,
     headers = {},
-  }: { timeoutMs: number; maxBytes: number; headers?: Record<string, string> },
+    followRedirects = true,
+  }: {
+    timeoutMs: number;
+    maxBytes: number;
+    headers?: Record<string, string>;
+    // Set to false for untrusted hosts: a redirect could send the request
+    // to any other host, port, or path.
+    followRedirects?: boolean;
+  },
 ): Promise<FetchedBody> {
   const signal = AbortSignal.timeout(timeoutMs);
   try {
     const res = await fetch(url, {
       signal,
+      redirect: followRedirects ? "follow" : "manual",
       headers: { "User-Agent": USER_AGENT, ...headers },
     });
+    if (
+      !followRedirects &&
+      (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400))
+    ) {
+      await res.body?.cancel();
+      throw new Error(`Refusing to follow a redirect from ${url}.`);
+    }
     const tooLarge = () =>
       new Error(`Response from ${url} is larger than ${maxBytes} bytes.`);
 
@@ -90,7 +107,7 @@ export async function fetchLimited(
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    return { ok: res.ok, status: res.status, bytes };
+    return { url, ok: res.ok, status: res.status, bytes };
   } catch (error) {
     if (signal.aborted) {
       throw new Error(
@@ -101,8 +118,14 @@ export async function fetchLimited(
   }
 }
 
+// Never echo the body in the error: V8's JSON.parse messages include the
+// first characters of the input, which may come from an untrusted server.
 export function parseJson(body: FetchedBody): unknown {
-  return JSON.parse(new TextDecoder().decode(body.bytes));
+  try {
+    return JSON.parse(new TextDecoder().decode(body.bytes));
+  } catch {
+    throw new Error(`Response from ${body.url} is not valid JSON.`);
+  }
 }
 
 // Fields used from the native databases. The FiveM files (natives.json,
