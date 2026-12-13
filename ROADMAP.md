@@ -23,6 +23,6 @@
 ### v1.0.0 -- Write Surface
 
 - [ ] `cfx_scaffoldResource` - generate fxmanifest.lua and starter script skeleton
-- [ ] `cfx_validateManifest` - parse and report errors in a local fxmanifest.lua
+- [x] `cfx_validateManifest` - check fxmanifest.lua text and report errors and warnings (offline)
 - [ ] `cfx_buildTxAdminRecipe` - generate a txAdmin server recipe YAML
 - [ ] npm publish + marketplace listing

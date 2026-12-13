@@ -5,6 +5,7 @@ import { register as registerGetNative } from "./tools/getNative.js";
 import { register as registerQueryServer } from "./tools/queryServer.js";
 import { register as registerSearchReleases } from "./tools/searchReleases.js";
 import { register as registerSearchNatives } from "./tools/searchNatives.js";
+import { register as registerValidateManifest } from "./tools/validateManifest.js";
 
 // Builds the server with every tool registered, without connecting a
 // transport, so tests can attach an in-memory client.
@@ -18,6 +19,7 @@ export function createServer(): McpServer {
   registerQueryServer(server);
   registerSearchReleases(server);
   registerSearchNatives(server);
+  registerValidateManifest(server);
 
   return server;
 }

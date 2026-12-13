@@ -34,5 +34,13 @@
       "query": "string - search terms (e.g. vehicle spawn menu, esx framework)",
       "limit": "number (optional, default 10, max 20) - number of results to return"
     }
+  },
+  {
+    "name": "cfx_validateManifest",
+    "description": "Check the text of a FiveM/RedM resource manifest (fxmanifest.lua) before starting the resource: invalid or missing fx_version and game, missing rdr3_warning, misspelled directives (with suggestions), deprecated directives, a ui_page not listed in files, and more. Returns valid, errors, warnings (with line numbers) and a summary of the scripts, files and dependencies it declares. Works offline; pass the file's contents, not a path.",
+    "args": {
+      "content": "string - the manifest's text (contents of fxmanifest.lua)",
+      "fileName": "string (optional, default fxmanifest.lua) - pass __resource.lua for a legacy manifest"
+    }
   }
 ]
