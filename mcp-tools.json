@@ -36,6 +36,16 @@
     }
   },
   {
+    "name": "cfx_getDocsPage",
+    "description": "Read a docs.fivem.net page (events, convars, OneSync, the resource manifest, server and scripting manuals) as Markdown, or find pages by keyword. Pass page (URL or path) or query. Long pages come in 40,000-character parts: call again with next_offset. Pages come from the docs' source repository (citizenfx/fivem-docs) and are cached for an hour. No API key required.",
+    "args": {
+      "page": "string (optional) - docs.fivem.net URL or path (e.g. scripting-reference/convars); give page or query",
+      "query": "string (optional) - keywords matched against page paths (e.g. state bags, txadmin); give page or query",
+      "offset": "number (optional, default 0) - for long pages, the next_offset from the previous call",
+      "limit": "number (optional, default 10, max 25) - number of pages a query returns"
+    }
+  },
+  {
     "name": "cfx_validateManifest",
     "description": "Check the text of a FiveM/RedM resource manifest (fxmanifest.lua) before starting the resource: invalid or missing fx_version and game, missing rdr3_warning, misspelled directives (with suggestions), deprecated directives, a ui_page not listed in files, and more. Returns valid, errors, warnings (with line numbers) and a summary of the scripts, files and dependencies it declares. Works offline; pass the file's contents, not a path.",
     "args": {

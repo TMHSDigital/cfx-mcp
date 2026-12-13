@@ -18,7 +18,7 @@
 
 - [x] `cfx_searchNatives` - keyword search across native names, descriptions and parameters
 - [ ] `cfx_listNamespace` - return all natives in a given namespace (ENTITY, VEHICLE, etc.)
-- [ ] `cfx_getDocsPage` - fetch a docs.fivem.net page for reference
+- [x] `cfx_getDocsPage` - read a docs.fivem.net page as Markdown, or find pages by keyword
 
 ### v1.0.0 -- Write Surface
 

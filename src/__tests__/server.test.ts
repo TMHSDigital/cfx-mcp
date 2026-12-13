@@ -26,6 +26,7 @@ describe("registered tools", () => {
     const { tools } = await client.listTools();
 
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "cfx_getDocsPage",
       "cfx_getNative",
       "cfx_queryServer",
       "cfx_searchNatives",
